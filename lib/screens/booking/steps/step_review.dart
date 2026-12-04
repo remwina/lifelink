@@ -3,7 +3,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../../core/theme.dart';
 import '../../../core/theme_extensions.dart';
-import '../../../models/booking.dart';
 import '../../../providers/app_provider.dart';
 import '../../../providers/auth_provider.dart' as ap;
 import '../widgets/booking_progress.dart';
@@ -15,14 +14,18 @@ class ReviewStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final selectedCenter = context.select((AppProvider p) => p.selectedCenter);
     final selectedSlot = context.select((AppProvider p) => p.selectedSlot);
-    final selectedDateIndex = context.select((AppProvider p) => p.selectedDateIndex);
+    final selectedDateIndex = context.select(
+      (AppProvider p) => p.selectedDateIndex,
+    );
     final bookingError = context.select((AppProvider p) => p.bookingError);
     final isConfirming = context.select((AppProvider p) => p.isConfirming);
     final user = context.select((AppProvider p) => p.user);
     final uid = context.read<ap.AuthProvider>().currentUid ?? '';
     final center = selectedCenter;
     final slot = selectedSlot;
-    final date = bookingDates[selectedDateIndex];
+    final date = context
+        .read<AppProvider>()
+        .bookingDateLabels[selectedDateIndex];
 
     return Scaffold(
       appBar: AppBar(
@@ -147,8 +150,7 @@ class ReviewStep extends StatelessWidget {
                                     'Wear clothing with sleeves that roll up easily',
                                   ].map(
                                     (item) => Padding(
-                                      padding:
-                                          const EdgeInsets.only(top: 6),
+                                      padding: const EdgeInsets.only(top: 6),
                                       child: Row(
                                         children: [
                                           const Icon(
@@ -157,11 +159,13 @@ class ReviewStep extends StatelessWidget {
                                             size: 15,
                                           ),
                                           const SizedBox(width: 8),
-                                          Text(
-                                            item,
-                                            style: GoogleFonts.dmSans(
-                                              fontSize: 13,
-                                              color: AppColors.success,
+                                          Expanded(
+                                            child: Text(
+                                              item,
+                                              style: GoogleFonts.dmSans(
+                                                fontSize: 13,
+                                                color: AppColors.success,
+                                              ),
                                             ),
                                           ),
                                         ],
@@ -177,8 +181,7 @@ class ReviewStep extends StatelessWidget {
                     ),
                     Container(
                       color: context.colorSurface,
-                      padding:
-                          const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                       child: Column(
                         children: [
                           if (bookingError != null)
@@ -204,7 +207,9 @@ class ReviewStep extends StatelessWidget {
                             child: ElevatedButton(
                               onPressed: isConfirming
                                   ? null
-                                  : () => context.read<AppProvider>().confirmBooking(uid),
+                                  : () => context
+                                        .read<AppProvider>()
+                                        .confirmBooking(uid),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: AppColors.primary,
                                 foregroundColor: Colors.white,

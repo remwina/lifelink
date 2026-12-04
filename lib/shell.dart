@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'core/theme.dart';
+import 'widgets/app_status_banner.dart';
 import 'providers/app_provider.dart';
 import 'screens/home/home_screen.dart';
 import 'screens/notifications/notifications_screen.dart';
@@ -59,8 +60,12 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    final sessionError = context.select((AppProvider p) => p.sessionError);
+    final isDemo = context.read<AppProvider>().demoMode;
     final currentIndex = context.select((AppProvider p) => p.currentIndex);
-    final pulseAlertVisible = context.select((AppProvider p) => p.pulseAlertVisible);
+    final pulseAlertVisible = context.select(
+      (AppProvider p) => p.pulseAlertVisible,
+    );
     final unreadCount = context.select((AppProvider p) => p.unreadCount);
 
     // Trigger animation when index changes externally (e.g. from PulseAlert)
@@ -71,26 +76,48 @@ class _AppShellState extends State<AppShell> with TickerProviderStateMixin {
     return Stack(
       children: [
         Scaffold(
-          body: Stack(
-            children: List.generate(_screens.length, (i) {
-              return AnimatedBuilder(
-                animation: _tabCtrls[i],
-                builder: (context, child) {
-                  final anim = CurvedAnimation(
-                    parent: _tabCtrls[i],
-                    curve: Curves.easeOutCubic,
-                  );
-              return FadeTransition(
-                opacity: anim,
-                child: IgnorePointer(
-                  ignoring: i != currentIndex,
-                  child: child,
+          body: Column(
+            children: [
+              AppStatusBanner(
+                message: isDemo
+                    ? 'Portfolio demo: example data. Changes reset on restart.'
+                    : 'Portfolio prototype. Confirm availability with the donation center.',
+              ),
+              if (sessionError != null)
+                AppStatusBanner(
+                  message: sessionError,
+                  onRetry: context.read<AppProvider>().retrySession,
                 ),
-              );
-                },
-                child: _screens[i],
-              );
-            }),
+              Expanded(
+                child: Stack(
+                  children: List.generate(_screens.length, (i) {
+                    return AnimatedBuilder(
+                      animation: _tabCtrls[i],
+                      builder: (context, child) {
+                        final anim = CurvedAnimation(
+                          parent: _tabCtrls[i],
+                          curve: Curves.easeOutCubic,
+                        );
+                        return FadeTransition(
+                          opacity: anim,
+                          child: IgnorePointer(
+                            ignoring: i != currentIndex,
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: TickerMode(
+                        enabled: i == currentIndex,
+                        child: Offstage(
+                          offstage: i != currentIndex,
+                          child: _screens[i],
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+            ],
           ),
           bottomNavigationBar: _LifeLinkNavBar(
             currentIndex: currentIndex,
@@ -210,9 +237,10 @@ class _NavItemState extends State<_NavItem>
       vsync: this,
       duration: const Duration(milliseconds: 120),
     );
-    _scaleAnim = Tween<double>(begin: 1.0, end: 0.82).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
-    );
+    _scaleAnim = Tween<double>(
+      begin: 1.0,
+      end: 0.82,
+    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
   }
 
   @override
@@ -225,7 +253,9 @@ class _NavItemState extends State<_NavItem>
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final selected = widget.index == widget.currentIndex;
-    final color = selected ? AppColors.primary : (isDark ? AppColors.textMutedDark : AppColors.textMuted);
+    final color = selected
+        ? AppColors.primary
+        : (isDark ? AppColors.textMutedDark : AppColors.textMuted);
 
     return Expanded(
       child: GestureDetector(
@@ -257,9 +287,7 @@ class _NavItemState extends State<_NavItem>
                           borderRadius: BorderRadius.circular(4),
                         ),
                       ),
-                      Icon(widget.icon,
-                          color: color,
-                          size: selected ? 24 : 22),
+                      Icon(widget.icon, color: color, size: selected ? 24 : 22),
                       if (widget.badge > 0)
                         Positioned(
                           right: -5,
@@ -290,8 +318,7 @@ class _NavItemState extends State<_NavItem>
                     duration: const Duration(milliseconds: 200),
                     style: GoogleFonts.dmSans(
                       fontSize: 10,
-                      fontWeight:
-                          selected ? FontWeight.w700 : FontWeight.w400,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
                       color: color,
                     ),
                     child: Text(widget.label),
@@ -333,9 +360,10 @@ class _BookItemState extends State<_BookItem>
       vsync: this,
       duration: const Duration(milliseconds: 120),
     );
-    _scaleAnim = Tween<double>(begin: 1.0, end: 0.88).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
-    );
+    _scaleAnim = Tween<double>(
+      begin: 1.0,
+      end: 0.88,
+    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
   }
 
   @override
@@ -373,12 +401,16 @@ class _BookItemState extends State<_BookItem>
                     decoration: BoxDecoration(
                       color: selected
                           ? AppColors.primary
-                          : (isDark ? AppColors.surfaceDark : AppColors.primaryLight),
+                          : (isDark
+                                ? AppColors.surfaceDark
+                                : AppColors.primaryLight),
                       shape: BoxShape.circle,
                       boxShadow: selected
                           ? [
                               BoxShadow(
-                                color: AppColors.primary.withValues(alpha: 0.35),
+                                color: AppColors.primary.withValues(
+                                  alpha: 0.35,
+                                ),
                                 blurRadius: 12,
                                 offset: const Offset(0, 3),
                               ),
@@ -396,11 +428,12 @@ class _BookItemState extends State<_BookItem>
                     duration: const Duration(milliseconds: 200),
                     style: GoogleFonts.dmSans(
                       fontSize: 10,
-                      fontWeight:
-                          selected ? FontWeight.w700 : FontWeight.w400,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
                       color: selected
                           ? AppColors.primary
-                          : (isDark ? AppColors.textMutedDark : AppColors.textMuted),
+                          : (isDark
+                                ? AppColors.textMutedDark
+                                : AppColors.textMuted),
                     ),
                     child: const Text('Book'),
                   ),

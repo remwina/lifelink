@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../models/blood_supply.dart';
 import '../models/booking.dart';
 import '../models/donation_center.dart';
@@ -11,10 +10,107 @@ import '../services/reminder_service.dart';
 
 class AppProvider extends ChangeNotifier {
   final bool demoMode;
+  String? _sessionUid;
   late final FirestoreService _db;
 
-  AppProvider({this.demoMode = false}) {
-    if (!demoMode) _db = FirestoreService();
+  final Duration loadTimeout;
+  final Map<String, Timer> _loadTimers = {};
+  final Map<String, String> _loadErrors = {};
+  int _sessionVersion = 0;
+  bool _appointmentsLoading = false;
+
+  AppProvider({
+    this.demoMode = false,
+    FirestoreService? service,
+    this.loadTimeout = const Duration(seconds: 12),
+  }) {
+    if (!demoMode) _db = service ?? FirestoreService();
+  }
+
+  String? get sessionError =>
+      _loadErrors.entries
+          .where((entry) => entry.key != 'slots')
+          .map((entry) => entry.value)
+          .firstOrNull ??
+      (_user != null && _user!.bookingSchemaVersion != 1
+          ? 'Your account needs a booking update before you can book. Contact an administrator.'
+          : null);
+  String? get centersError => _loadErrors['centers'];
+  bool get bookingDataReady =>
+      demoMode ||
+      (_user != null &&
+          _user!.bookingSchemaVersion == 1 &&
+          !_userLoading &&
+          !_centersLoading &&
+          !_appointmentsLoading &&
+          !['profile', 'centers', 'appointments'].any(_loadErrors.containsKey));
+
+  bool _isCurrent(int version) =>
+      !_disposed && _sessionUid != null && version == _sessionVersion;
+
+  void _beginLoad(String key, String message) {
+    _loadTimers.remove(key)?.cancel();
+    _loadErrors.remove(key);
+    final version = _sessionVersion;
+    _loadTimers[key] = Timer(loadTimeout, () {
+      if (!_isCurrent(version)) return;
+      _failedLoad(key, message);
+      if (key == 'profile') _userLoading = false;
+      if (key == 'centers') _centersLoading = false;
+      if (key == 'appointments') _appointmentsLoading = false;
+      if (key == 'bloodSupply') _bloodSupplyLoading = false;
+      if (key == 'slots') {
+        _slotsLoading = false;
+        _slotsError = message;
+      }
+      notifyListeners();
+    });
+  }
+
+  void _loaded(String key) {
+    _loadTimers.remove(key)?.cancel();
+    _loadErrors.remove(key);
+  }
+
+  void _failedLoad(String key, String message) {
+    _loadTimers.remove(key)?.cancel();
+    _loadErrors[key] = message;
+  }
+
+  void retrySession() {
+    final uid = _sessionUid;
+    if (uid != null && !demoMode) startSession(uid);
+  }
+
+  void retrySlots() {
+    final center = _selectedCenter;
+    if (center == null) return;
+    _listenToSlots(center.id);
+    notifyListeners();
+  }
+
+  bool get remindersEnabled => _user?.remindersEnabled ?? false;
+
+  void _syncReminders() {
+    if (!demoMode) {
+      ReminderService.sync(_appointments, enabled: remindersEnabled);
+    }
+  }
+
+  Future<bool> setRemindersEnabled(bool enabled) async {
+    final user = _user;
+    if (user == null || demoMode) return false;
+    if (enabled && !await ReminderService.requestPermission()) return false;
+    try {
+      await _db.updateUserProfile(user.uid, {'remindersEnabled': enabled});
+      if (_disposed || _user?.uid != user.uid) return false;
+      _user = _user!.copyWith(remindersEnabled: enabled);
+      _syncReminders();
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   // ── Dark Mode ──────────────────────────────────────────────────────────────
@@ -64,27 +160,17 @@ class AppProvider extends ChangeNotifier {
     _userLoading = true;
     notifyListeners();
 
-    // Hard timeout — if Firestore rules block the read, the stream
-    // silently emits nothing (especially on web). After 6s we stop
-    // spinning and show a fallback so the app is usable.
-    Future.delayed(const Duration(seconds: 6), () {
-      if (!_disposed && _userLoading) {
-        debugPrint('AppProvider: userProfileStream timed out — using fallback');
-        _userLoading = false;
-        _user ??= UserProfile(
-          uid: uid,
-          name: 'Donor',
-          email: '',
-          bloodType: '—',
-        );
-        notifyListeners();
-      }
-    });
+    final version = _sessionVersion;
+    _beginLoad(
+      'profile',
+      'Your donor profile could not be loaded. Check your connection and retry.',
+    );
 
     _userSub = _db
         .userProfileStream(uid)
         .listen(
           (profile) async {
+            if (!_isCurrent(version) || _sessionUid != uid) return;
             if (profile == null) {
               // Document doesn't exist yet — wait for it
               return;
@@ -93,18 +179,20 @@ class AppProvider extends ChangeNotifier {
             try {
               history = await _db.getDonationHistory(uid);
             } catch (_) {}
+            if (!_isCurrent(version) || _sessionUid != uid) return;
+            _loaded('profile');
             _user = profile.copyWith(history: history);
+            _syncReminders();
             _userLoading = false;
             notifyListeners();
           },
           onError: (Object error) {
+            if (!_isCurrent(version) || _sessionUid != uid) return;
             debugPrint('AppProvider: userProfileStream error: $error');
             _userLoading = false;
-            _user ??= UserProfile(
-              uid: uid,
-              name: 'Donor',
-              email: '',
-              bloodType: '—',
+            _failedLoad(
+              'profile',
+              'Your donor profile could not be loaded. Check your connection and retry.',
             );
             notifyListeners();
           },
@@ -116,11 +204,17 @@ class AppProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    for (final timer in _loadTimers.values) {
+      timer.cancel();
+    }
+    _loadTimers.clear();
+    _sessionUid = null;
     _userSub?.cancel();
     _notifSub?.cancel();
     _centersSub?.cancel();
     _bloodSupplySub?.cancel();
     _appointmentsSub?.cancel();
+    _slotsSub?.cancel();
     super.dispose();
   }
 
@@ -128,6 +222,7 @@ class AppProvider extends ChangeNotifier {
     if (_user == null) return;
     try {
       final history = await _db.getDonationHistory(uid);
+      if (_disposed || _sessionUid != uid || _user == null) return;
       _user = _user!.copyWith(history: history);
       notifyListeners();
     } catch (_) {}
@@ -141,15 +236,29 @@ class AppProvider extends ChangeNotifier {
   StreamSubscription<List<NotificationItem>>? _notifSub;
 
   void listenToNotifications(String uid) {
+    final version = _sessionVersion;
+    _beginLoad(
+      'notifications',
+      'Alerts could not be loaded. Check your connection and retry.',
+    );
     _notifSub?.cancel();
     _notifSub = _db
         .notificationsStream(uid)
         .listen(
           (items) {
+            if (_disposed || _sessionUid != uid) return;
+            if (!_isCurrent(version)) return;
+            _loaded('notifications');
             _notifications = items;
             notifyListeners();
           },
           onError: (Object error) {
+            if (!_isCurrent(version)) return;
+            _failedLoad(
+              'notifications',
+              'Alerts could not be loaded. Check your connection and retry.',
+            );
+            notifyListeners();
             debugPrint('AppProvider: notificationsStream error: $error');
           },
         );
@@ -170,7 +279,9 @@ class AppProvider extends ChangeNotifier {
 
   Future<void> refreshNotifications(String uid) async {
     if (demoMode) return;
+    final version = _sessionVersion;
     final items = await _db.getNotifications(uid);
+    if (!_isCurrent(version) || _sessionUid != uid) return;
     _notifications = items;
     notifyListeners();
   }
@@ -211,22 +322,31 @@ class AppProvider extends ChangeNotifier {
     _centersLoading = true;
     notifyListeners();
 
-    Future.delayed(const Duration(seconds: 6), () {
-      if (!_disposed && _centersLoading) {
-        _centersLoading = false;
-        notifyListeners();
-      }
-    });
+    final version = _sessionVersion;
+    _beginLoad(
+      'centers',
+      'Donation centers could not be loaded. Check your connection and retry.',
+    );
 
     _centersSub = _db.centersStream().listen(
       (list) {
+        if (!_isCurrent(version)) return;
+        _loaded('centers');
         _centers = list;
         _centersLoading = false;
         // Auto-select the first center if the user hasn't chosen one yet
-        _selectedCenter ??= list.isNotEmpty ? list.first : null;
+        if (_selectedCenter == null && list.isNotEmpty) {
+          _selectedCenter = list.first;
+          _listenToSlots(list.first.id);
+        }
         notifyListeners();
       },
       onError: (Object error) {
+        if (!_isCurrent(version)) return;
+        _failedLoad(
+          'centers',
+          'Donation centers could not be loaded. Check your connection and retry.',
+        );
         debugPrint('AppProvider: centersStream error: $error');
         _centersLoading = false;
         notifyListeners();
@@ -248,20 +368,26 @@ class AppProvider extends ChangeNotifier {
     _bloodSupplyLoading = true;
     notifyListeners();
 
-    Future.delayed(const Duration(seconds: 6), () {
-      if (!_disposed && _bloodSupplyLoading) {
-        _bloodSupplyLoading = false;
-        notifyListeners();
-      }
-    });
+    final version = _sessionVersion;
+    _beginLoad(
+      'bloodSupply',
+      'Blood supply could not be loaded. Check your connection and retry.',
+    );
 
     _bloodSupplySub = _db.bloodSupplyStream().listen(
       (list) {
+        if (!_isCurrent(version)) return;
+        _loaded('bloodSupply');
         _bloodSupply = list;
         _bloodSupplyLoading = false;
         notifyListeners();
       },
       onError: (Object error) {
+        if (!_isCurrent(version)) return;
+        _failedLoad(
+          'bloodSupply',
+          'Blood supply could not be loaded. Check your connection and retry.',
+        );
         debugPrint('AppProvider: bloodSupplyStream error: $error');
         _bloodSupplyLoading = false;
         notifyListeners();
@@ -287,17 +413,107 @@ class AppProvider extends ChangeNotifier {
   }
 
   StreamSubscription<List<Appointment>>? _appointmentsSub;
+  StreamSubscription<List<TimeSlot>>? _slotsSub;
+  List<TimeSlot> _slots = [];
+  List<DateTime> _bookingDays = bookingDays();
+  List<String> get bookingDateLabels =>
+      _bookingDays.map(bookingDateLabel).toList();
+  bool _slotsLoading = false;
+  bool get slotsLoading => _slotsLoading;
+  String? _slotsError;
+  String? get slotsError => _slotsError;
+
+  List<TimeSlot> get slotsForSelectedDate {
+    final day = _bookingDays[_selectedDateIndex];
+    return _slots.where((slot) {
+      final local = slot.scheduledAt!.toUtc().add(const Duration(hours: 8));
+      return local.year == day.year &&
+          local.month == day.month &&
+          local.day == day.day;
+    }).toList();
+  }
+
+  void _listenToSlots(String centerId) {
+    final version = _sessionVersion;
+    _loadTimers.remove('slots')?.cancel();
+    _slotsSub?.cancel();
+    _slots = [];
+    _slotsError = null;
+    if (demoMode) {
+      _slotsLoading = false;
+      _slots = [
+        for (final day in _bookingDays)
+          for (final template in availableSlots)
+            TimeSlot(
+              id: scheduleId(centerId, slotInstant(day, template.time)),
+              time: template.time,
+              available: template.available,
+              scheduledAt: slotInstant(day, template.time),
+            ),
+      ];
+      return;
+    }
+    _slotsLoading = true;
+    _beginLoad(
+      'slots',
+      'Available times could not be loaded. Check your connection and retry.',
+    );
+    _slotsSub = _db
+        .slotsStream(centerId)
+        .listen(
+          (slots) {
+            if (!_isCurrent(version) || _selectedCenter?.id != centerId) return;
+            _loaded('slots');
+            _slots = slots;
+            _slotsLoading = false;
+            _slotsError = null;
+            // Keep an unavailable selection visible on review; confirmation checks again.
+            if (_bookingStep == 0 &&
+                _selectedSlot != null &&
+                !slots.any((s) => s.id == _selectedSlot!.id && s.available)) {
+              _selectedSlot = null;
+            }
+            notifyListeners();
+          },
+          onError: (Object error) {
+            if (!_isCurrent(version) || _selectedCenter?.id != centerId) return;
+            _slotsLoading = false;
+            _slotsError =
+                'Available times could not be loaded. Check your connection and retry.';
+            _failedLoad('slots', _slotsError!);
+            notifyListeners();
+          },
+        );
+  }
 
   void listenToAppointments(String uid) {
+    final version = _sessionVersion;
+    _appointmentsLoading = true;
+    _beginLoad(
+      'appointments',
+      'Your appointments could not be loaded. Check your connection and retry.',
+    );
     _appointmentsSub?.cancel();
     _appointmentsSub = _db
         .appointmentsStream(uid)
         .listen(
           (list) {
+            if (_disposed || _sessionUid != uid) return;
+            if (!_isCurrent(version)) return;
+            _loaded('appointments');
+            _appointmentsLoading = false;
             _appointments = list;
+            _syncReminders();
             notifyListeners();
           },
           onError: (Object error) {
+            if (!_isCurrent(version)) return;
+            _appointmentsLoading = false;
+            _failedLoad(
+              'appointments',
+              'Your appointments could not be loaded. Check your connection and retry.',
+            );
+            notifyListeners();
             debugPrint('AppProvider: appointmentsStream error: $error');
           },
         );
@@ -306,6 +522,9 @@ class AppProvider extends ChangeNotifier {
   // ── Session management ─────────────────────────────────────────────────────
 
   void startSession(String uid) {
+    if (_sessionUid != null && _sessionUid != uid) clearSession();
+    _sessionVersion++;
+    _sessionUid = uid;
     if (demoMode) {
       _loadDemoSession();
       return;
@@ -315,7 +534,8 @@ class AppProvider extends ChangeNotifier {
     listenToCenters();
     listenToBloodSupply();
     listenToAppointments(uid);
-    _seedIfNeeded();
+    if (_selectedCenter != null) _listenToSlots(_selectedCenter!.id);
+    notifyListeners();
   }
 
   void _loadDemoSession() {
@@ -328,8 +548,8 @@ class AppProvider extends ChangeNotifier {
       livesHelped: 18,
       bloodGivenL: 2.7,
       streakCount: 4,
-      nextEligibleDate: 'Aug 22, 2026',
-      daysUntilEligible: 11,
+      nextEligibleDate: 'Eligible now',
+      daysUntilEligible: 0,
       history: const [
         DonationHistory(
           id: 'demo-hist-1',
@@ -371,7 +591,7 @@ class AppProvider extends ChangeNotifier {
         ),
         Challenge(
           title: 'Frequent Donor',
-          description: 'Donate 5 times in a year',
+          description: 'Complete 5 donations',
           current: 4,
           target: 5,
           reward: '🏆 Gold Badge',
@@ -420,6 +640,7 @@ class AppProvider extends ChangeNotifier {
     ];
     // Auto-select the first center so the booking flow has a valid default
     _selectedCenter ??= _centers.first;
+    _listenToSlots(_selectedCenter!.id);
     _notifications = const [
       NotificationItem(
         id: 'demo-urgent',
@@ -441,18 +662,20 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _seedIfNeeded() async {
-    try {
-      await Future.wait([
-        _db.seedCentersIfEmpty(),
-        _db.seedBloodSupplyIfEmpty(),
-      ]);
-    } catch (_) {
-      // Seeding failed — streams will show empty state, retry next session
-    }
-  }
-
   void clearSession() {
+    _sessionVersion++;
+    for (final timer in _loadTimers.values) {
+      timer.cancel();
+    }
+    _loadTimers.clear();
+    _loadErrors.clear();
+    _appointmentsLoading = false;
+    _sessionUid = null;
+    if (!demoMode) ReminderService.sync([], enabled: false);
+    _slotsSub?.cancel();
+    _slots = [];
+    _slotsLoading = false;
+    _slotsError = null;
     _userSub?.cancel();
     _notifSub?.cancel();
     _centersSub?.cancel();
@@ -490,6 +713,22 @@ class AppProvider extends ChangeNotifier {
     );
 
     if (demoMode) {
+      if (appointment.id.isEmpty ||
+          appointment.status != AppointmentStatus.upcoming) {
+        return false;
+      }
+      _slots = _slots
+          .map(
+            (slot) => slot.id == appointment.slotId
+                ? TimeSlot(
+                    id: slot.id,
+                    time: slot.time,
+                    available: true,
+                    scheduledAt: slot.scheduledAt,
+                  )
+                : slot,
+          )
+          .toList();
       _appointments = _appointments.map((a) {
         if (a.id == appointmentId) {
           return Appointment(
@@ -502,19 +741,15 @@ class AppProvider extends ChangeNotifier {
             time: a.time,
             status: AppointmentStatus.cancelled,
             createdAt: a.createdAt,
+            slotId: a.slotId,
+            scheduledAt: a.scheduledAt,
+            questionnaire: a.questionnaire,
           );
         }
         return a;
       }).toList();
 
-      // Cancel the scheduled reminder
-      if (appointment.id.isNotEmpty) {
-        await ReminderService.cancelAppointmentReminder(
-          centerName: appointment.centerName,
-          date: appointment.date,
-          time: appointment.time,
-        );
-      }
+      _syncReminders();
 
       notifyListeners();
       return true;
@@ -527,14 +762,7 @@ class AppProvider extends ChangeNotifier {
     try {
       await _db.cancelAppointment(appointmentId);
 
-      // Cancel the scheduled reminder
-      if (appointment.id.isNotEmpty) {
-        await ReminderService.cancelAppointmentReminder(
-          centerName: appointment.centerName,
-          date: appointment.date,
-          time: appointment.time,
-        );
-      }
+      _syncReminders();
 
       _isCancelling = false;
       notifyListeners();
@@ -571,6 +799,7 @@ class AppProvider extends ChangeNotifier {
 
   void selectCenter(DonationCenter c) {
     _selectedCenter = c;
+    _listenToSlots(c.id);
     _bookingStep = 0;
     _selectedSlot = null;
     _screenerAnswers = {};
@@ -579,13 +808,16 @@ class AppProvider extends ChangeNotifier {
   }
 
   void selectDate(int index) {
+    if (index < 0 || index >= _bookingDays.length) return;
     _selectedDateIndex = index;
     _selectedSlot = null;
     notifyListeners();
   }
 
   void selectSlot(TimeSlot slot) {
-    if (!slot.available) return;
+    if (!slot.available || _selectedCenter?.slotStatus == SlotStatus.full) {
+      return;
+    }
     _selectedSlot = slot;
     notifyListeners();
   }
@@ -606,7 +838,10 @@ class AppProvider extends ChangeNotifier {
 
   void resetBooking() {
     _bookingStep = 0;
+    _bookingDays = bookingDays();
     _selectedCenter = null;
+    _slotsSub?.cancel();
+    _slots = [];
     _selectedDateIndex = 0;
     _selectedSlot = null;
     _screenerAnswers = {};
@@ -621,13 +856,25 @@ class AppProvider extends ChangeNotifier {
   }
 
   bool get screenerComplete =>
-      _screenerAnswers.length == screenerQuestions.length;
+      screenerQuestions.every((q) => _screenerAnswers.containsKey(q.id));
 
   bool get screenerPassed =>
-      screenerComplete && _screenerAnswers.values.every((v) => v);
+      screenerQuestions.every((q) => _screenerAnswers[q.id] == true);
 
   // Fix #15: guard against empty uid
   Future<void> confirmBooking(String uid) async {
+    if (_isConfirming || _bookingStep == 3) return;
+    if (!screenerPassed) {
+      _bookingError = 'Please complete the screening questions before booking.';
+      notifyListeners();
+      return;
+    }
+    if (!bookingDataReady) {
+      _bookingError =
+          'Wait for your donor profile and appointments to load, or retry the connection.';
+      notifyListeners();
+      return;
+    }
     if (uid.isEmpty) {
       _bookingError = 'You must be signed in to book an appointment.';
       notifyListeners();
@@ -644,33 +891,46 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final dates = bookingDates;
+      final dates = bookingDateLabels;
       final appointment = Appointment(
-        id: '',
+        id: 'demo-${DateTime.now().microsecondsSinceEpoch}',
         userId: uid,
         centerName: _selectedCenter!.name,
         centerAddress: _selectedCenter!.address,
         centerId: _selectedCenter!.id,
         date: dates[_selectedDateIndex],
         time: _selectedSlot!.time,
+        slotId: _selectedSlot!.id,
+        scheduledAt: _selectedSlot!.scheduledAt,
+        questionnaire: Map.of(_screenerAnswers),
       );
       if (!demoMode) {
         await _db.createAppointment(appointment);
       } else {
-        _appointments = [appointment];
+        if (nextAppointment != null) {
+          throw StateError('You already have an upcoming appointment.');
+        }
+        if (_selectedCenter!.slotStatus == SlotStatus.full) {
+          throw StateError('This center is full.');
+        }
+        _appointments = [appointment, ..._appointments];
+        _slots = _slots
+            .map(
+              (slot) => slot.id == appointment.slotId
+                  ? TimeSlot(
+                      id: slot.id,
+                      time: slot.time,
+                      available: false,
+                      scheduledAt: slot.scheduledAt,
+                    )
+                  : slot,
+            )
+            .toList();
       }
-      try {
-        await ReminderService.scheduleAppointmentReminder(
-          centerName: appointment.centerName,
-          date: appointment.date,
-          time: appointment.time,
-        );
-      } on PlatformException catch (error) {
-        debugPrint('AppProvider: reminder unavailable: $error');
-      } on MissingPluginException catch (error) {
-        debugPrint('AppProvider: reminder plugin unavailable: $error');
-      }
+      _syncReminders();
       _bookingStep = 3;
+    } on StateError catch (e) {
+      _bookingError = e.message.toString();
     } catch (e) {
       _bookingError = 'Could not save appointment. Please try again.';
     } finally {

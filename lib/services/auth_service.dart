@@ -2,10 +2,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 /// Wraps Firebase Auth for email/password sign-in and registration.
 class AuthService {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseAuth _auth;
+
+  AuthService({FirebaseAuth? auth}) : _auth = auth ?? FirebaseAuth.instance;
 
   /// Stream of auth state changes (null = signed out).
-  Stream<User?> get authStateChanges => _auth.authStateChanges();
+  Stream<User?> get idTokenChanges => _auth.idTokenChanges();
 
   /// The currently signed-in user, or null.
   User? get currentUser => _auth.currentUser;
@@ -32,8 +34,6 @@ class AuthService {
       email: email.trim(),
       password: password,
     );
-    // Set display name so Firebase Auth shows it too
-    await credential.user?.updateDisplayName(name.trim());
     return credential;
   }
 
@@ -50,6 +50,9 @@ class AuthService {
     switch (e.code) {
       case 'user-not-found':
         return 'No account found for that email.';
+      case 'invalid-credential':
+      case 'invalid-login-credentials':
+        return 'Email or password is incorrect.';
       case 'wrong-password':
         return 'Incorrect password. Please try again.';
       case 'email-already-in-use':

@@ -22,6 +22,34 @@ class AdminScreen extends StatefulWidget {
 class _AdminScreenState extends State<AdminScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tab;
+  bool _preparingSchedule = false;
+
+  Future<void> _prepareSchedule() async {
+    if (_preparingSchedule) return;
+    setState(() => _preparingSchedule = true);
+    try {
+      await FirestoreService().prepareDemoSchedule();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Example centers, supply and six-day schedule are ready. Reopen tabs to refresh.',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not publish example data. Check your admin role and connection.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _preparingSchedule = false);
+    }
+  }
 
   @override
   void initState() {
@@ -41,11 +69,14 @@ class _AdminScreenState extends State<AdminScreen>
       appBar: AppBar(
         title: Row(
           children: [
-            const Icon(Icons.admin_panel_settings_rounded,
-                color: AppColors.primary, size: 20),
+            const Icon(
+              Icons.admin_panel_settings_rounded,
+              color: AppColors.primary,
+              size: 20,
+            ),
             const SizedBox(width: 8),
             Text(
-              'Admin Panel',
+              widget.demoMode ? 'Admin demo' : 'Admin Panel',
               style: GoogleFonts.dmSerifDisplay(
                 fontSize: 20,
                 color: context.colorTextPrimary,
@@ -54,18 +85,37 @@ class _AdminScreenState extends State<AdminScreen>
           ],
         ),
         actions: [
+          if (!widget.demoMode)
+            IconButton(
+              tooltip: 'Publish example data and six-day schedule',
+              onPressed: _preparingSchedule ? null : _prepareSchedule,
+              icon: _preparingSchedule
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.event_available_rounded),
+            ),
           IconButton(
-            icon: Icon(Icons.logout_rounded,
-                color: context.colorTextMuted, size: 20),
+            icon: Icon(
+              Icons.logout_rounded,
+              color: context.colorTextMuted,
+              size: 20,
+            ),
             tooltip: 'Sign out',
             onPressed: () async {
               final confirmed = await showDialog<bool>(
                 context: context,
                 builder: (ctx) => AlertDialog(
-                  title: Text('Sign out',
-                      style: GoogleFonts.dmSans(fontWeight: FontWeight.w700)),
-                  content: Text('Sign out of admin panel?',
-                      style: GoogleFonts.dmSans()),
+                  title: Text(
+                    'Sign out',
+                    style: GoogleFonts.dmSans(fontWeight: FontWeight.w700),
+                  ),
+                  content: Text(
+                    'Sign out of admin panel?',
+                    style: GoogleFonts.dmSans(),
+                  ),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.of(ctx).pop(false),
@@ -73,9 +123,10 @@ class _AdminScreenState extends State<AdminScreen>
                     ),
                     TextButton(
                       onPressed: () => Navigator.of(ctx).pop(true),
-                      child: Text('Sign out',
-                          style:
-                              GoogleFonts.dmSans(color: AppColors.danger)),
+                      child: Text(
+                        'Sign out',
+                        style: GoogleFonts.dmSans(color: AppColors.danger),
+                      ),
                     ),
                   ],
                 ),
@@ -92,10 +143,14 @@ class _AdminScreenState extends State<AdminScreen>
           unselectedLabelColor: context.colorTextMuted,
           indicatorColor: AppColors.primary,
           indicatorSize: TabBarIndicatorSize.label,
-          labelStyle:
-              GoogleFonts.dmSans(fontSize: 13, fontWeight: FontWeight.w700),
-          unselectedLabelStyle:
-              GoogleFonts.dmSans(fontSize: 13, fontWeight: FontWeight.w500),
+          labelStyle: GoogleFonts.dmSans(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+          unselectedLabelStyle: GoogleFonts.dmSans(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+          ),
           tabs: const [
             Tab(text: 'Blood Supply'),
             Tab(text: 'Centers'),
@@ -146,18 +201,19 @@ class _BloodSupplyTabState extends State<_BloodSupplyTab> {
       final snap = await db.bloodSupplyCollection.orderBy('type').get();
       if (!mounted) return;
       setState(() {
-        _entries =
-            snap.docs.map(BloodSupplyEntry.fromFirestore).toList();
+        _entries = snap.docs.map(BloodSupplyEntry.fromFirestore).toList();
         _loading = false;
         _lastUpdated = DateTime.now();
       });
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Failed to load: ${e.toString()}'),
-        backgroundColor: AppColors.danger,
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to load: ${e.toString()}'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
     }
   }
 
@@ -184,40 +240,47 @@ class _BloodSupplyTabState extends State<_BloodSupplyTab> {
     if (widget.demoMode) {
       setState(() {
         _entries = _entries
-            .map((e) => e.type == entry.type
-                ? BloodSupplyEntry(type: e.type, percentage: newPct)
-                : e)
+            .map(
+              (e) => e.type == entry.type
+                  ? BloodSupplyEntry(type: e.type, percentage: newPct)
+                  : e,
+            )
             .toList();
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('${entry.type} updated to $newPct% (demo)'),
-          backgroundColor: AppColors.success,
-          duration: const Duration(seconds: 2),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${entry.type} updated to $newPct% (demo)'),
+            backgroundColor: AppColors.success,
+            duration: const Duration(seconds: 2),
+          ),
+        );
       }
       return;
     }
     try {
       final db = FirestoreService();
-      await db.bloodSupplyCollection
-          .doc(entry.type)
-          .update({'percentage': newPct});
+      await db.bloodSupplyCollection.doc(entry.type).update({
+        'percentage': newPct,
+      });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(
-              '${entry.type} updated to $newPct%'),
-          backgroundColor: AppColors.success,
-          duration: const Duration(seconds: 2),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${entry.type} updated to $newPct%'),
+            backgroundColor: AppColors.success,
+            duration: const Duration(seconds: 2),
+          ),
+        );
       }
       await _load();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Update failed: ${e.toString()}'),
-          backgroundColor: AppColors.danger,
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Update failed: ${e.toString()}'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
       }
     }
   }
@@ -240,30 +303,36 @@ class _BloodSupplyTabState extends State<_BloodSupplyTab> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: context.isDark ? AppColors.warningLightDark : AppColors.warningLight,
+              color: context.isDark
+                  ? AppColors.warningLightDark
+                  : AppColors.warningLight,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: const Color(0xFFFFCC80)),
             ),
             child: Row(
               children: [
-                const Icon(Icons.info_outline_rounded,
-                    color: AppColors.warning, size: 18),
+                const Icon(
+                  Icons.info_outline_rounded,
+                  color: AppColors.warning,
+                  size: 18,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'Tap any blood type to edit its supply level.',
                     style: GoogleFonts.dmSans(
-                        fontSize: 13, color: AppColors.warning),
+                      fontSize: 13,
+                      color: AppColors.warning,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 16),
-          ..._entries.map((e) => _BloodSupplyRow(
-                entry: e,
-                onEdit: (pct) => _update(e, pct),
-              )),
+          ..._entries.map(
+            (e) => _BloodSupplyRow(entry: e, onEdit: (pct) => _update(e, pct)),
+          ),
           const SizedBox(height: 12),
           if (_lastUpdated != null)
             Align(
@@ -355,8 +424,11 @@ class _BloodSupplyRow extends StatelessWidget {
           const SizedBox(width: 12),
           // Edit button
           IconButton(
-            icon: const Icon(Icons.edit_rounded,
-                color: AppColors.primary, size: 20),
+            icon: const Icon(
+              Icons.edit_rounded,
+              color: AppColors.primary,
+              size: 20,
+            ),
             onPressed: () => _showEditDialog(context),
             tooltip: 'Edit ${entry.type}',
           ),
@@ -397,9 +469,21 @@ class _BloodSupplyRow extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _QuickBtn(label: 'Critical (5%)', value: 5, onTap: () => setS(() => current = 5)),
-                  _QuickBtn(label: 'Low (15%)', value: 15, onTap: () => setS(() => current = 15)),
-                  _QuickBtn(label: 'Ok (60%)', value: 60, onTap: () => setS(() => current = 60)),
+                  _QuickBtn(
+                    label: 'Critical (5%)',
+                    value: 5,
+                    onTap: () => setS(() => current = 5),
+                  ),
+                  _QuickBtn(
+                    label: 'Low (15%)',
+                    value: 15,
+                    onTap: () => setS(() => current = 15),
+                  ),
+                  _QuickBtn(
+                    label: 'Ok (60%)',
+                    value: 60,
+                    onTap: () => setS(() => current = 60),
+                  ),
                 ],
               ),
             ],
@@ -430,24 +514,30 @@ class _QuickBtn extends StatelessWidget {
   final String label;
   final int value;
   final VoidCallback onTap;
-  const _QuickBtn(
-      {required this.label, required this.value, required this.onTap});
+  const _QuickBtn({
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           color: context.colorSurfaceAlt,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: context.colorBorder),
         ),
-        child: Text(label,
-            style: GoogleFonts.dmSans(
-                fontSize: 11, color: context.colorTextSecondary)),
+        child: Text(
+          label,
+          style: GoogleFonts.dmSans(
+            fontSize: 11,
+            color: context.colorTextSecondary,
+          ),
+        ),
       ),
     );
   }
@@ -462,11 +552,10 @@ class _StatusChip extends StatelessWidget {
     final label = entry.isLow
         ? 'LOW'
         : entry.isMid
-            ? 'MID'
-            : 'GOOD';
+        ? 'MID'
+        : 'GOOD';
     return Container(
-      padding:
-          const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: entry.levelColor.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(6),
@@ -525,16 +614,20 @@ class _CentersTabState extends State<_CentersTab> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Failed to load: ${e.toString()}'),
-        backgroundColor: AppColors.danger,
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to load: ${e.toString()}'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
     }
   }
 
   void _loadDemoData() {
     setState(() {
-      _entries = demoCenters.map((c) => _CenterEntry(id: c.id, center: c.toCenter())).toList();
+      _entries = demoCenters
+          .map((c) => _CenterEntry(id: c.id, center: c.toCenter()))
+          .toList();
       _loading = false;
       _lastUpdated = DateTime.now();
     });
@@ -555,51 +648,57 @@ class _CentersTabState extends State<_CentersTab> {
     if (widget.demoMode) {
       setState(() {
         _entries = _entries
-            .map((e) => e.id == docId
-                ? _CenterEntry(
-                    id: e.id,
-                    center: DonationCenter(
-                      id: e.center.id,
-                      name: e.center.name,
-                      address: e.center.address,
-                      hours: e.center.hours,
-                      distanceKm: e.center.distanceKm,
-                      slotStatus: status,
-                      lat: e.center.lat,
-                      lng: e.center.lng,
-                    ),
-                  )
-                : e)
+            .map(
+              (e) => e.id == docId
+                  ? _CenterEntry(
+                      id: e.id,
+                      center: DonationCenter(
+                        id: e.center.id,
+                        name: e.center.name,
+                        address: e.center.address,
+                        hours: e.center.hours,
+                        distanceKm: e.center.distanceKm,
+                        slotStatus: status,
+                        lat: e.center.lat,
+                        lng: e.center.lng,
+                      ),
+                    )
+                  : e,
+            )
             .toList();
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Slot status updated to ${status.name} (demo)'),
-          backgroundColor: AppColors.success,
-          duration: const Duration(seconds: 2),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Slot status updated to ${status.name} (demo)'),
+            backgroundColor: AppColors.success,
+            duration: const Duration(seconds: 2),
+          ),
+        );
       }
       return;
     }
     try {
       final db = FirestoreService();
-      await db.centersCollection
-          .doc(docId)
-          .update({'slotStatus': status.name});
+      await db.centersCollection.doc(docId).update({'slotStatus': status.name});
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Slot status updated to ${status.name}'),
-          backgroundColor: AppColors.success,
-          duration: const Duration(seconds: 2),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Slot status updated to ${status.name}'),
+            backgroundColor: AppColors.success,
+            duration: const Duration(seconds: 2),
+          ),
+        );
       }
       await _load();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Update failed: ${e.toString()}'),
-          backgroundColor: AppColors.danger,
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Update failed: ${e.toString()}'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
       }
     }
   }
@@ -608,29 +707,33 @@ class _CentersTabState extends State<_CentersTab> {
     if (widget.demoMode) {
       setState(() {
         _entries = _entries
-            .map((e) => e.id == docId
-                ? _CenterEntry(
-                    id: e.id,
-                    center: DonationCenter(
-                      id: e.center.id,
-                      name: e.center.name,
-                      address: e.center.address,
-                      hours: hours,
-                      distanceKm: e.center.distanceKm,
-                      slotStatus: e.center.slotStatus,
-                      lat: e.center.lat,
-                      lng: e.center.lng,
-                    ),
-                  )
-                : e)
+            .map(
+              (e) => e.id == docId
+                  ? _CenterEntry(
+                      id: e.id,
+                      center: DonationCenter(
+                        id: e.center.id,
+                        name: e.center.name,
+                        address: e.center.address,
+                        hours: hours,
+                        distanceKm: e.center.distanceKm,
+                        slotStatus: e.center.slotStatus,
+                        lat: e.center.lat,
+                        lng: e.center.lng,
+                      ),
+                    )
+                  : e,
+            )
             .toList();
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Hours updated (demo)'),
-          backgroundColor: AppColors.success,
-          duration: Duration(seconds: 2),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Hours updated (demo)'),
+            backgroundColor: AppColors.success,
+            duration: Duration(seconds: 2),
+          ),
+        );
       }
       return;
     }
@@ -638,19 +741,23 @@ class _CentersTabState extends State<_CentersTab> {
       final db = FirestoreService();
       await db.centersCollection.doc(docId).update({'hours': hours});
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Hours updated'),
-          backgroundColor: AppColors.success,
-          duration: Duration(seconds: 2),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Hours updated'),
+            backgroundColor: AppColors.success,
+            duration: Duration(seconds: 2),
+          ),
+        );
       }
       await _load();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Update failed: ${e.toString()}'),
-          backgroundColor: AppColors.danger,
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Update failed: ${e.toString()}'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
       }
     }
   }
@@ -670,11 +777,14 @@ class _CentersTabState extends State<_CentersTab> {
         padding: const EdgeInsets.all(16),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
-          ..._entries.map((e) => _CenterCard(
-                entry: e,
-                onSlotChange: (s) => _confirmSlotChange(e.id, e.center.slotStatus, s),
-                onHoursChange: (h) => _updateHours(e.id, h),
-              )),
+          ..._entries.map(
+            (e) => _CenterCard(
+              entry: e,
+              onSlotChange: (s) =>
+                  _confirmSlotChange(e.id, e.center.slotStatus, s),
+              onHoursChange: (h) => _updateHours(e.id, h),
+            ),
+          ),
           if (_lastUpdated != null)
             Align(
               alignment: Alignment.centerRight,
@@ -694,17 +804,27 @@ class _CentersTabState extends State<_CentersTab> {
     );
   }
 
-  Future<void> _confirmSlotChange(String docId, SlotStatus current, SlotStatus next) async {
+  Future<void> _confirmSlotChange(
+    String docId,
+    SlotStatus current,
+    SlotStatus next,
+  ) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Change slot status?', style: GoogleFonts.dmSans(fontWeight: FontWeight.w700)),
+        title: Text(
+          'Change slot status?',
+          style: GoogleFonts.dmSans(fontWeight: FontWeight.w700),
+        ),
         content: Text(
           '${_entries.firstWhere((e) => e.id == docId).center.name} will be marked as ${next.name[0].toUpperCase() + next.name.substring(1)}.',
           style: GoogleFonts.dmSans(),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
@@ -770,8 +890,11 @@ class _CenterCard extends StatelessWidget {
                   color: context.colorPrimaryLight,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.local_hospital_rounded,
-                    color: AppColors.primary, size: 18),
+                child: const Icon(
+                  Icons.local_hospital_rounded,
+                  color: AppColors.primary,
+                  size: 18,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -803,11 +926,14 @@ class _CenterCard extends StatelessWidget {
           const SizedBox(height: 14),
 
           // Slot status selector
-          Text('Slot Status',
-              style: GoogleFonts.dmSans(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: context.colorTextSecondary)),
+          Text(
+            'Slot Status',
+            style: GoogleFonts.dmSans(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: context.colorTextSecondary,
+            ),
+          ),
           const SizedBox(height: 8),
           Row(
             children: SlotStatus.values.map((s) {
@@ -815,8 +941,7 @@ class _CenterCard extends StatelessWidget {
               final color = _slotColor(s);
               return Expanded(
                 child: Padding(
-                  padding: EdgeInsets.only(
-                      right: s != SlotStatus.full ? 8 : 0),
+                  padding: EdgeInsets.only(right: s != SlotStatus.full ? 8 : 0),
                   child: GestureDetector(
                     onTap: selected ? null : () => onSlotChange(s),
                     child: AnimatedContainer(
@@ -853,18 +978,23 @@ class _CenterCard extends StatelessWidget {
           const SizedBox(height: 14),
 
           // Hours editor
-          Text('Operating Hours',
-              style: GoogleFonts.dmSans(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: context.colorTextSecondary)),
+          Text(
+            'Operating Hours',
+            style: GoogleFonts.dmSans(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: context.colorTextSecondary,
+            ),
+          ),
           const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 12, vertical: 10),
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: context.colorSurfaceAlt,
                     borderRadius: BorderRadius.circular(10),
@@ -881,8 +1011,11 @@ class _CenterCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               IconButton(
-                icon: const Icon(Icons.edit_rounded,
-                    color: AppColors.primary, size: 20),
+                icon: const Icon(
+                  Icons.edit_rounded,
+                  color: AppColors.primary,
+                  size: 20,
+                ),
                 onPressed: () => _showHoursDialog(context, c.hours),
                 tooltip: 'Edit hours',
               ),
@@ -898,8 +1031,10 @@ class _CenterCard extends StatelessWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Edit Operating Hours',
-            style: GoogleFonts.dmSans(fontWeight: FontWeight.w700)),
+        title: Text(
+          'Edit Operating Hours',
+          style: GoogleFonts.dmSans(fontWeight: FontWeight.w700),
+        ),
         content: TextField(
           controller: ctrl,
           autofocus: true,
@@ -907,9 +1042,7 @@ class _CenterCard extends StatelessWidget {
           decoration: InputDecoration(
             hintText: 'e.g. Open until 8 PM',
             hintStyle: GoogleFonts.dmSans(color: context.colorTextMuted),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
               borderSide: const BorderSide(color: AppColors.primary),
@@ -929,8 +1062,7 @@ class _CenterCard extends StatelessWidget {
                 onHoursChange(val);
               }
             },
-            style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
             child: const Text('Save'),
           ),
         ],
@@ -974,18 +1106,21 @@ class _AnalyticsTabState extends State<_AnalyticsTab> {
       if (!mounted) return;
       setState(() {
         _users = userDocs.map((d) => d.data()).toList();
-        _appointments =
-            appointmentDocs.map((d) => Appointment.fromFirestore(d)).toList();
+        _appointments = appointmentDocs
+            .map((d) => Appointment.fromFirestore(d))
+            .toList();
         _loading = false;
         _lastUpdated = DateTime.now();
       });
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Failed to load analytics: ${e.toString()}'),
-        backgroundColor: AppColors.danger,
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to load analytics: ${e.toString()}'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
     }
   }
 
@@ -1012,7 +1147,20 @@ class _AnalyticsTabState extends State<_AnalyticsTab> {
   List<Appointment> get _filteredAppointments {
     final now = DateTime.now();
     final startOfToday = DateTime(now.year, now.month, now.day);
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const monthNames = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
 
     DateTime? parseDate(String date) {
       final parts = date.split(', ');
@@ -1032,7 +1180,10 @@ class _AnalyticsTabState extends State<_AnalyticsTab> {
         return _appointments.where((a) {
           final apptDate = parseDate(a.date);
           if (apptDate == null) return false;
-          return apptDate.isAfter(startOfToday.subtract(const Duration(days: 1))) && apptDate.isBefore(cutoff.add(const Duration(days: 1)));
+          return apptDate.isAfter(
+                startOfToday.subtract(const Duration(days: 1)),
+              ) &&
+              apptDate.isBefore(cutoff.add(const Duration(days: 1)));
         }).toList();
       case _AnalyticsRange.thisMonth:
         return _appointments.where((a) {
@@ -1055,8 +1206,18 @@ class _AnalyticsTabState extends State<_AnalyticsTab> {
     final now = DateTime.now();
     const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     const monthNames = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     final bars = <_BarData>[];
     for (var i = 0; i < 7; i++) {
@@ -1064,7 +1225,9 @@ class _AnalyticsTabState extends State<_AnalyticsTab> {
       final dateStr =
           '${dayNames[day.weekday - 1]}, ${monthNames[day.month - 1]} ${day.day}';
       final count = appts.where((a) => a.date == dateStr).length;
-      final label = i == 0 ? 'Tomorrow' : '${monthNames[day.month - 1]} ${day.day}';
+      final label = i == 0
+          ? 'Tomorrow'
+          : '${monthNames[day.month - 1]} ${day.day}';
       bars.add(_BarData(label, count.toDouble(), AppColors.primary));
     }
     return bars;
@@ -1101,7 +1264,8 @@ class _AnalyticsTabState extends State<_AnalyticsTab> {
       counts[name] = (counts[name] ?? 0) + 1;
     }
     if (counts.isEmpty) return [];
-    final sorted = counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final sorted = counts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
     return sorted
         .take(5)
         .map((e) => _BarData(e.key, e.value.toDouble(), AppColors.accent))
@@ -1136,8 +1300,7 @@ class _AnalyticsTabState extends State<_AnalyticsTab> {
           children: [
             // ── Date range selector ───────────────────────────────────────
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
                 color: context.colorSurfaceAlt,
                 borderRadius: BorderRadius.circular(10),
@@ -1157,14 +1320,14 @@ class _AnalyticsTabState extends State<_AnalyticsTab> {
                   _RangeChip(
                     label: 'Next 7 Days',
                     selected: _range == _AnalyticsRange.next7Days,
-                    onTap: () => setState(
-                        () => _range = _AnalyticsRange.next7Days),
+                    onTap: () =>
+                        setState(() => _range = _AnalyticsRange.next7Days),
                   ),
                   _RangeChip(
                     label: 'This Month',
                     selected: _range == _AnalyticsRange.thisMonth,
-                    onTap: () => setState(
-                        () => _range = _AnalyticsRange.thisMonth),
+                    onTap: () =>
+                        setState(() => _range = _AnalyticsRange.thisMonth),
                   ),
                 ],
               ),
@@ -1199,8 +1362,7 @@ class _AnalyticsTabState extends State<_AnalyticsTab> {
                 Expanded(
                   child: _StatCard(
                     title: 'Completed',
-                    value:
-                        '${statusCounts[AppointmentStatus.completed] ?? 0}',
+                    value: '${statusCounts[AppointmentStatus.completed] ?? 0}',
                     icon: Icons.check_circle_rounded,
                     color: AppColors.success,
                   ),
@@ -1256,12 +1418,14 @@ class _AnalyticsTabState extends State<_AnalyticsTab> {
                 ),
               )
             else
-              ...upcomingAll.map((a) => _AppointmentAdminCard(
-                    appointment: a,
-                    onMarkCompleted: widget.demoMode
-                        ? null
-                        : () => _markCompleted(a),
-                  )),
+              ...upcomingAll.map(
+                (a) => _AppointmentAdminCard(
+                  appointment: a,
+                  onMarkCompleted: widget.demoMode
+                      ? null
+                      : () => _markCompleted(a),
+                ),
+              ),
             const SizedBox(height: 12),
 
             // ── Last updated ──────────────────────────────────────────────
@@ -1286,8 +1450,7 @@ class _AnalyticsTabState extends State<_AnalyticsTab> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: Text(
           'Mark as Completed?',
           style: GoogleFonts.dmSans(fontWeight: FontWeight.w700),
@@ -1299,16 +1462,15 @@ class _AnalyticsTabState extends State<_AnalyticsTab> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text('Cancel',
-                style:
-                    GoogleFonts.dmSans(color: context.colorTextSecondary)),
+            child: Text(
+              'Cancel',
+              style: GoogleFonts.dmSans(color: context.colorTextSecondary),
+            ),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.success),
-            child:
-                Text('Confirm', style: GoogleFonts.dmSans()),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.success),
+            child: Text('Confirm', style: GoogleFonts.dmSans()),
           ),
         ],
       ),
@@ -1380,8 +1542,11 @@ class _AppointmentAdminCard extends StatelessWidget {
               color: context.colorPrimaryLight,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(Icons.calendar_today_rounded,
-                color: AppColors.primary, size: 18),
+            child: const Icon(
+              Icons.calendar_today_rounded,
+              color: AppColors.primary,
+              size: 18,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1422,19 +1587,23 @@ class _AppointmentAdminCard extends StatelessWidget {
                 backgroundColor: AppColors.success,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 12, vertical: 8),
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
+                  borderRadius: BorderRadius.circular(10),
+                ),
                 textStyle: GoogleFonts.dmSans(
-                    fontSize: 12, fontWeight: FontWeight.w700),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               child: const Text('Complete'),
             ),
           ] else ...[
             const SizedBox(width: 8),
             Container(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
                 color: context.colorSurfaceAlt,
                 borderRadius: BorderRadius.circular(8),
@@ -1462,7 +1631,11 @@ class _RangeChip extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  const _RangeChip({required this.label, required this.selected, required this.onTap});
+  const _RangeChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1474,7 +1647,9 @@ class _RangeChip extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? AppColors.primary : context.colorSurface,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: selected ? AppColors.primary : context.colorBorder),
+          border: Border.all(
+            color: selected ? AppColors.primary : context.colorBorder,
+          ),
         ),
         child: Text(
           label,
@@ -1572,20 +1747,25 @@ class _VerticalBarChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (bars.isEmpty) {
-      return Text('No data available',
-          style: GoogleFonts.dmSans(color: context.colorTextMuted));
+      return Text(
+        'No data available',
+        style: GoogleFonts.dmSans(color: context.colorTextMuted),
+      );
     }
     final maxVal = bars.map((b) => b.value).reduce(math.max);
     if (maxVal == 0) {
-      return Text('No bookings yet',
-          style: GoogleFonts.dmSans(color: context.colorTextMuted));
+      return Text(
+        'No bookings yet',
+        style: GoogleFonts.dmSans(color: context.colorTextMuted),
+      );
     }
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final barSpacing = 8.0;
         final barWidth =
-            (constraints.maxWidth - barSpacing * (bars.length - 1)) / bars.length;
+            (constraints.maxWidth - barSpacing * (bars.length - 1)) /
+            bars.length;
         return Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: bars.map((bar) {
@@ -1641,13 +1821,17 @@ class _HorizontalBarChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (bars.isEmpty) {
-      return Text('No data available',
-          style: GoogleFonts.dmSans(color: context.colorTextMuted));
+      return Text(
+        'No data available',
+        style: GoogleFonts.dmSans(color: context.colorTextMuted),
+      );
     }
     final maxVal = bars.map((b) => b.value).reduce(math.max);
     if (maxVal == 0) {
-      return Text('No data available',
-          style: GoogleFonts.dmSans(color: context.colorTextMuted));
+      return Text(
+        'No data available',
+        style: GoogleFonts.dmSans(color: context.colorTextMuted),
+      );
     }
 
     return Column(
@@ -1723,8 +1907,10 @@ class _StatusBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final total = statusCounts.values.fold(0, (a, b) => a + b);
     if (total == 0) {
-      return Text('No appointments yet',
-          style: GoogleFonts.dmSans(color: context.colorTextMuted));
+      return Text(
+        'No appointments yet',
+        style: GoogleFonts.dmSans(color: context.colorTextMuted),
+      );
     }
 
     final upcoming = (statusCounts[AppointmentStatus.upcoming] ?? 0) / total;
@@ -1740,26 +1926,17 @@ class _StatusBar extends StatelessWidget {
                 if (upcoming > 0)
                   Expanded(
                     flex: (upcoming * 100).round(),
-                    child: Container(
-                      height: 24,
-                      color: AppColors.primary,
-                    ),
+                    child: Container(height: 24, color: AppColors.primary),
                   ),
                 if (completed > 0)
                   Expanded(
                     flex: (completed * 100).round(),
-                    child: Container(
-                      height: 24,
-                      color: AppColors.success,
-                    ),
+                    child: Container(height: 24, color: AppColors.success),
                   ),
                 if (cancelled > 0)
                   Expanded(
                     flex: (cancelled * 100).round(),
-                    child: Container(
-                      height: 24,
-                      color: AppColors.danger,
-                    ),
+                    child: Container(height: 24, color: AppColors.danger),
                   ),
               ],
             );

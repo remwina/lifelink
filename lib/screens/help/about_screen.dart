@@ -1,13 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme.dart';
 import '../../../core/theme_extensions.dart';
 
-class AboutScreen extends StatelessWidget {
+class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key});
 
-  static const _appVersion = '1.0.0';
-  static const _appBuild = '1';
+  @override
+  State<AboutScreen> createState() => _AboutScreenState();
+}
+
+class _AboutScreenState extends State<AboutScreen> {
+  late final Future<PackageInfo?> _packageInfo;
+
+  @override
+  void initState() {
+    super.initState();
+    _packageInfo = PackageInfo.fromPlatform()
+        .then<PackageInfo?>((info) => info)
+        .catchError((Object _) => null);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,14 +59,17 @@ class AboutScreen extends StatelessWidget {
             ),
             child: Row(
               children: [
-                const Icon(Icons.favorite_rounded,
-                    color: AppColors.primary, size: 28),
+                const Icon(
+                  Icons.favorite_rounded,
+                  color: AppColors.primary,
+                  size: 28,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'LifeLink connects blood donors with patients who need them. '
+                    'LifeLink is a blood donation companion prototype. '
                     'Find nearby donation centers, book appointments, track your '
-                    'donation history, and stay eligible with personalized reminders.',
+                    'donation history, and plan your next donation.',
                     style: GoogleFonts.dmSans(
                       fontSize: 13,
                       height: 1.5,
@@ -77,8 +93,21 @@ class AboutScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           _DetailRow(label: 'App name', value: 'LifeLink'),
-          _DetailRow(label: 'Version', value: _appVersion),
-          _DetailRow(label: 'Build', value: _appBuild),
+          FutureBuilder<PackageInfo?>(
+            future: _packageInfo,
+            builder: (context, snapshot) => Column(
+              children: [
+                _DetailRow(
+                  label: 'Version',
+                  value: snapshot.data?.version ?? 'Unavailable',
+                ),
+                _DetailRow(
+                  label: 'Build',
+                  value: snapshot.data?.buildNumber ?? 'Unavailable',
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 24),
           Text(
             'Our mission',
@@ -142,8 +171,11 @@ class AboutScreen extends StatelessWidget {
                 CircleAvatar(
                   radius: 28,
                   backgroundColor: context.colorPrimaryLight,
-                  child: const Icon(Icons.person_rounded,
-                      color: AppColors.primary, size: 30),
+                  child: const Icon(
+                    Icons.person_rounded,
+                    color: AppColors.primary,
+                    size: 30,
+                  ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -160,7 +192,7 @@ class AboutScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        'Lead developer & creator of LifeLink',
+                        'Developer & creator of LifeLink',
                         style: GoogleFonts.dmSans(
                           fontSize: 12,
                           color: context.colorTextSecondary,
@@ -168,11 +200,9 @@ class AboutScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Jaika is a passionate mobile developer who built '
-                        'LifeLink from the ground up with a vision of making '
-                        'blood donation more accessible and community-driven. '
-                        'When not coding, you can find them advocating for '
-                        'healthier giving habits and mentoring new developers.',
+                        'Built by Jaika Remina Madrid using Flutter, Firebase, '
+                        'and Provider to explore accessible donation planning '
+                        'and donor engagement.',
                         style: GoogleFonts.dmSans(
                           fontSize: 12,
                           height: 1.5,
@@ -218,9 +248,13 @@ class _DetailRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Text(':',
-              style: GoogleFonts.dmSans(
-                  fontSize: 12, color: context.colorTextMuted)),
+          Text(
+            ':',
+            style: GoogleFonts.dmSans(
+              fontSize: 12,
+              color: context.colorTextMuted,
+            ),
+          ),
           const SizedBox(width: 8),
           Text(
             value,

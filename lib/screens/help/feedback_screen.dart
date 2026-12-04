@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../../providers/auth_provider.dart' as ap;
+import '../../../services/firestore_service.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme.dart';
 import '../../../core/theme_extensions.dart';
@@ -33,38 +36,54 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isSubmitting || !_formKey.currentState!.validate()) return;
+    if (_selectedCategory == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a category.')),
+      );
+      return;
+    }
     _formKey.currentState!.save();
     setState(() => _isSubmitting = true);
 
-    await Future.delayed(const Duration(seconds: 1));
-
-    if (!mounted) return;
-    setState(() => _isSubmitting = false);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Thank you! Your feedback helps us improve LifeLink.',
-          style: GoogleFonts.dmSans(fontSize: 13),
+    final auth = context.read<ap.AuthProvider>();
+    if (auth.demoMode) {
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Demo mode: feedback is not sent.')),
+      );
+      return;
+    }
+    try {
+      final uid = auth.currentUid;
+      if (uid == null) throw StateError('Please sign in to send feedback.');
+      await FirestoreService().submitFeedback(
+        uid: uid,
+        category: _selectedCategory!,
+        subject: _subjectController.text,
+        message: _messageController.text,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Thank you! Your feedback has been saved.'),
         ),
-        backgroundColor: context.colorSurface,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: context.colorBorder),
+      );
+      Navigator.of(context).pop();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not send feedback. Please try again.'),
         ),
-      ),
-    );
-
-    Navigator.of(context)
-      ..pop()
-      ..pop();
+      );
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -137,31 +156,28 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
               },
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 9,
+                ),
                 decoration: BoxDecoration(
                   color: selected
                       ? (context.isDark
-                          ? AppColors.primary
-                          : AppColors.primaryLight)
+                            ? AppColors.primary
+                            : AppColors.primaryLight)
                       : context.colorSurface,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: selected
-                        ? AppColors.primary
-                        : context.colorBorder,
+                    color: selected ? AppColors.primary : context.colorBorder,
                   ),
                 ),
                 child: Text(
                   cat,
                   style: GoogleFonts.dmSans(
                     fontSize: 12,
-                    fontWeight:
-                        selected ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     color: selected
-                        ? (context.isDark
-                            ? Colors.white
-                            : AppColors.primary)
+                        ? (context.isDark ? Colors.white : AppColors.primary)
                         : context.colorTextPrimary,
                   ),
                 ),
@@ -176,6 +192,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   Widget _buildSubjectField() {
     return TextFormField(
       controller: _subjectController,
+      maxLength: 120,
       validator: (v) {
         if (v == null || v.trim().isEmpty) {
           return 'Please enter a subject';
@@ -213,6 +230,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   Widget _buildMessageField() {
     return TextFormField(
       controller: _messageController,
+      maxLength: 5000,
       validator: (v) {
         if (v == null || v.trim().isEmpty) {
           return 'Please enter your feedback message';

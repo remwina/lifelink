@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import '../models/user_profile.dart';
@@ -26,27 +27,66 @@ class AuthProvider extends ChangeNotifier {
   String? _currentEmail;
   String? get currentEmail => _currentEmail;
 
+  StreamSubscription<User?>? _authSubscription;
+  int _authGeneration = 0;
+  bool _disposed = false;
+  bool _isAdmin = false;
+  bool get isAdmin => _isAdmin;
+
+  bool _registrationInProgress = false;
   bool _isLoading = false;
   bool get isLoading => _isLoading;
 
-  AuthProvider({this.demoMode = false}) {
+  AuthProvider({
+    this.demoMode = false,
+    AuthService? authService,
+    FirestoreService? firestoreService,
+  }) {
     if (!demoMode) {
-      _auth = AuthService();
-      _db = FirestoreService();
+      _auth = authService ?? AuthService();
+      _db = firestoreService ?? FirestoreService();
     }
     if (demoMode) {
       _status = AuthStatus.authenticated;
+      _isAdmin = const bool.fromEnvironment('DEMO_ADMIN');
       return;
     }
-    // Listen for Firebase auth state changes
-    _auth.authStateChanges.listen((user) {
-      _firebaseUser = user;
-      _status = user != null
-          ? AuthStatus.authenticated
-          : AuthStatus.unauthenticated;
-      debugPrint('AuthProvider: status=$_status email=${user?.email}');
-      notifyListeners();
-    });
+    _authSubscription = _auth.idTokenChanges.listen(_onAuthChanged);
+  }
+
+  Future<void> _onAuthChanged(User? user) async {
+    if (_disposed) return;
+    final generation = ++_authGeneration;
+    _firebaseUser = user;
+    if (_registrationInProgress) return;
+    _isAdmin = false;
+    _status = AuthStatus.unknown;
+    notifyListeners();
+    try {
+      final token = await user?.getIdTokenResult();
+      if (_disposed || _registrationInProgress || generation != _authGeneration) {
+        return;
+      }
+      _isAdmin = token?.claims?['admin'] == true;
+      _status = user == null
+          ? AuthStatus.unauthenticated
+          : AuthStatus.authenticated;
+    } catch (_) {
+      if (_disposed || _registrationInProgress || generation != _authGeneration) {
+        return;
+      }
+      _status = AuthStatus.unauthenticated;
+      _errorMessage = 'Could not verify your session. Please sign in again.';
+    }
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _authGeneration++;
+    _authSubscription?.cancel();
+    super.dispose();
   }
 
   // ── Sign in ────────────────────────────────────────────────────────────────
@@ -87,34 +127,63 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     }
+    if (_isLoading) return false;
+    _registrationInProgress = true;
+    _authGeneration++;
+    _status = AuthStatus.unknown;
     _setLoading(true);
+    User? createdUser;
+    bool profileCreated = false;
     try {
       final credential = await _auth.register(
         email: email,
         password: password,
         name: name,
       );
-      final uid = credential.user!.uid;
-
-      // Create Firestore profile and seed initial data
-      final profile = UserProfile.newUser(
-        uid: uid,
-        name: name.trim(),
-        email: email.trim(),
-        bloodType: bloodType,
+      createdUser = credential.user!;
+      await _db.createUserProfile(
+        UserProfile.newUser(
+          uid: createdUser.uid,
+          name: name.trim(),
+          email: createdUser.email ?? email.trim(),
+          bloodType: bloodType,
+        ),
       );
-      await _db.createUserProfile(profile);
-
+      profileCreated = true;
+      // A display-name update must not undo an otherwise successful registration.
+      try {
+        await createdUser.updateDisplayName(name.trim());
+      } catch (_) {}
       _errorMessage = null;
-      return true;
+      _registrationInProgress = false;
+      await _onAuthChanged(createdUser);
+      return _status == AuthStatus.authenticated;
     } on FirebaseAuthException catch (e) {
       _errorMessage = AuthService.friendlyError(e);
       return false;
-    } catch (e) {
-      _errorMessage = 'Something went wrong. Please try again.';
+    } catch (_) {
+      _errorMessage =
+          'Could not finish account setup. Please check your connection and try again.';
       return false;
     } finally {
-      _setLoading(false);
+      if (!profileCreated) {
+        if (createdUser != null) {
+          try {
+            await createdUser.delete();
+          } catch (_) {
+            _errorMessage =
+                'Your account was created, but profile setup failed. Contact support before signing in.';
+          }
+        }
+        try {
+          await _auth.signOut();
+        } catch (_) {}
+        _firebaseUser = null;
+        _isAdmin = false;
+        _status = AuthStatus.unauthenticated;
+      }
+      _registrationInProgress = false;
+      if (!_disposed) _setLoading(false);
     }
   }
 
@@ -133,6 +202,11 @@ class AuthProvider extends ChangeNotifier {
   // ── Forgot password ────────────────────────────────────────────────────────
 
   Future<bool> sendPasswordReset(String email) async {
+    if (demoMode) {
+      _errorMessage = 'Password reset is unavailable in demo mode.';
+      notifyListeners();
+      return false;
+    }
     _setLoading(true);
     try {
       await _auth.sendPasswordReset(email);
@@ -153,6 +227,6 @@ class AuthProvider extends ChangeNotifier {
 
   void _setLoading(bool v) {
     _isLoading = v;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 }

@@ -6,9 +6,7 @@ import '../../core/theme_extensions.dart';
 import '../../providers/auth_provider.dart' as ap;
 import '../../widgets/blood_drop_icon.dart';
 
-const _bloodTypes = [
-  'A+', 'A−', 'B+', 'B−', 'AB+', 'AB−', 'O+', 'O−',
-];
+const _bloodTypes = ['A+', 'A−', 'B+', 'B−', 'AB+', 'AB−', 'O+', 'O−'];
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -37,7 +35,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (context.read<ap.AuthProvider>().isLoading ||
+        !_formKey.currentState!.validate()) {
+      return;
+    }
     final auth = context.read<ap.AuthProvider>();
     auth.clearError();
 
@@ -56,7 +57,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
       );
     }
-    // On success, AuthProvider auth state change navigates automatically
+    if (ok && mounted) Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   @override
@@ -87,14 +88,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final maxW =
-                constraints.maxWidth > 480 ? 480.0 : constraints.maxWidth;
+            final maxW = constraints.maxWidth > 480
+                ? 480.0
+                : constraints.maxWidth;
             return Center(
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: maxW),
                 child: SingleChildScrollView(
-                  padding:
-                      EdgeInsets.fromLTRB(24, 16, 24, 24 + bottomPad),
+                  padding: EdgeInsets.fromLTRB(24, 16, 24, 24 + bottomPad),
                   child: Form(
                     key: _formKey,
                     child: Column(
@@ -122,10 +123,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         const SizedBox(height: 6),
                         TextFormField(
                           controller: _nameCtrl,
+                          maxLength: 100,
                           textCapitalization: TextCapitalization.words,
                           textInputAction: TextInputAction.next,
                           style: _inputStyle(context),
-                          decoration: _inputDecoration(context, hint: 'Maria Santos',
+                          decoration: _inputDecoration(
+                            context,
+                            hint: 'Maria Santos',
                             icon: Icons.person_outline_rounded,
                           ),
                           validator: (v) {
@@ -145,7 +149,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           keyboardType: TextInputType.emailAddress,
                           textInputAction: TextInputAction.next,
                           style: _inputStyle(context),
-                          decoration: _inputDecoration(context, hint: 'you@example.com',
+                          decoration: _inputDecoration(
+                            context,
+                            hint: 'you@example.com',
                             icon: Icons.email_outlined,
                           ),
                           validator: (v) {
@@ -178,21 +184,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           obscureText: _obscure,
                           textInputAction: TextInputAction.next,
                           style: _inputStyle(context),
-                          decoration: _inputDecoration(context, hint: 'At least 6 characters',
-                            icon: Icons.lock_outline_rounded,
-                          ).copyWith(
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                _obscure
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined,
-                                color: context.colorTextMuted,
-                                size: 20,
+                          decoration:
+                              _inputDecoration(
+                                context,
+                                hint: 'At least 6 characters',
+                                icon: Icons.lock_outline_rounded,
+                              ).copyWith(
+                                suffixIcon: IconButton(
+                                  icon: Icon(
+                                    _obscure
+                                        ? Icons.visibility_off_outlined
+                                        : Icons.visibility_outlined,
+                                    color: context.colorTextMuted,
+                                    size: 20,
+                                  ),
+                                  onPressed: () =>
+                                      setState(() => _obscure = !_obscure),
+                                ),
                               ),
-                              onPressed: () =>
-                                  setState(() => _obscure = !_obscure),
-                            ),
-                          ),
                           validator: (v) {
                             if (v == null || v.length < 6) {
                               return 'Password must be at least 6 characters.';
@@ -211,21 +220,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           textInputAction: TextInputAction.done,
                           onFieldSubmitted: (_) => _submit(),
                           style: _inputStyle(context),
-                          decoration: _inputDecoration(context, hint: 'Re-enter password',
-                            icon: Icons.lock_outline_rounded,
-                          ).copyWith(
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                _obscureConfirm
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined,
-                                color: context.colorTextMuted,
-                                size: 20,
+                          decoration:
+                              _inputDecoration(
+                                context,
+                                hint: 'Re-enter password',
+                                icon: Icons.lock_outline_rounded,
+                              ).copyWith(
+                                suffixIcon: IconButton(
+                                  icon: Icon(
+                                    _obscureConfirm
+                                        ? Icons.visibility_off_outlined
+                                        : Icons.visibility_outlined,
+                                    color: context.colorTextMuted,
+                                    size: 20,
+                                  ),
+                                  onPressed: () => setState(
+                                    () => _obscureConfirm = !_obscureConfirm,
+                                  ),
+                                ),
                               ),
-                              onPressed: () => setState(
-                                  () => _obscureConfirm = !_obscureConfirm),
-                            ),
-                          ),
                           validator: (v) {
                             if (v != _passCtrl.text) {
                               return 'Passwords do not match.';
@@ -243,8 +256,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.primary,
                               foregroundColor: Colors.white,
-                              padding:
-                                  const EdgeInsets.symmetric(vertical: 15),
+                              padding: const EdgeInsets.symmetric(vertical: 15),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),
@@ -306,22 +318,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  TextStyle _inputStyle(BuildContext context) => GoogleFonts.dmSans(
-      fontSize: 14, color: context.colorTextPrimary);
+  TextStyle _inputStyle(BuildContext context) =>
+      GoogleFonts.dmSans(fontSize: 14, color: context.colorTextPrimary);
 
-  InputDecoration _inputDecoration(BuildContext context, {
+  InputDecoration _inputDecoration(
+    BuildContext context, {
     required String hint,
     required IconData icon,
   }) {
     return InputDecoration(
       hintText: hint,
-      hintStyle:
-          GoogleFonts.dmSans(fontSize: 14, color: context.colorTextMuted),
+      hintStyle: GoogleFonts.dmSans(
+        fontSize: 14,
+        color: context.colorTextMuted,
+      ),
       prefixIcon: Icon(icon, color: context.colorTextMuted, size: 20),
       filled: true,
       fillColor: context.colorSurface,
-      contentPadding:
-          const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: context.colorBorder),
@@ -332,8 +346,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide:
-            const BorderSide(color: AppColors.primary, width: 1.5),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -341,8 +354,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide:
-            const BorderSide(color: AppColors.danger, width: 1.5),
+        borderSide: const BorderSide(color: AppColors.danger, width: 1.5),
       ),
     );
   }
@@ -353,10 +365,7 @@ class _BloodTypeSelector extends StatelessWidget {
   final String selected;
   final void Function(String) onSelect;
 
-  const _BloodTypeSelector({
-    required this.selected,
-    required this.onSelect,
-  });
+  const _BloodTypeSelector({required this.selected, required this.onSelect});
 
   @override
   Widget build(BuildContext context) {
@@ -369,8 +378,7 @@ class _BloodTypeSelector extends StatelessWidget {
           onTap: () => onSelect(t),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
-            padding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             decoration: BoxDecoration(
               color: isSelected ? AppColors.primary : context.colorSurface,
               borderRadius: BorderRadius.circular(10),
@@ -384,8 +392,7 @@ class _BloodTypeSelector extends StatelessWidget {
               style: GoogleFonts.dmSans(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
-                color:
-                    isSelected ? Colors.white : context.colorTextSecondary,
+                color: isSelected ? Colors.white : context.colorTextSecondary,
               ),
             ),
           ),

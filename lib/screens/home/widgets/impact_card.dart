@@ -31,21 +31,26 @@ class ImpactCard extends StatelessWidget {
               _StreakBadge(count: user.streakCount),
             ],
           ),
+          const SizedBox(height: 4),
+          const Text(
+            'Impact is estimated, not a verified patient outcome.',
+            style: TextStyle(fontSize: 11),
+          ),
           const SizedBox(height: 12),
           IntrinsicHeight(
             child: Row(
               children: [
                 _StatTile(
-                    value: '${user.donationsTotal}',
-                    label: 'Donations\ntotal'),
+                  value: '${user.donationsTotal}',
+                  label: 'Donations\ntotal',
+                ),
                 const SizedBox(width: 8),
                 _StatTile(
-                    value: '${user.livesHelped}',
-                    label: 'Lives\nhelped'),
+                  value: '${user.livesHelped}',
+                  label: 'Estimated\nimpact',
+                ),
                 const SizedBox(width: 8),
-                _StatTile(
-                    value: '${user.bloodGivenL}L',
-                    label: 'Blood\ngiven'),
+                _StatTile(value: '${user.bloodGivenL}L', label: 'Blood\ngiven'),
               ],
             ),
           ),

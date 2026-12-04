@@ -1,56 +1,124 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // ── Helper ───────────────────────────────────────────────────────────────
-    function isAdmin() {
-      return request.auth != null &&
-             request.auth.token.email == 'admin@lifelink.app';
+    function signedIn() { return request.auth != null; }
+    function owner(uid) { return signedIn() && request.auth.uid == uid; }
+    function admin() { return signedIn() && request.auth.token.get('admin', false) == true; }
+    function validBloodType(value) {
+      return value in ['A+', 'A-', 'A−', 'B+', 'B-', 'B−', 'AB+', 'AB-', 'AB−', 'O+', 'O-', 'O−'];
+    }
+    function validProfile(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.email == request.auth.token.email && validBloodType(data.bloodType);
     }
 
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    // ── Users ────────────────────────────────────────────────────────────────
     match /users/{uid} {
-      allow read, write: if isSignedIn() && request.auth.uid == uid;
-      allow read: if isAdmin();
-
-      match /donationHistory/{doc} {
-        allow read, write: if isSignedIn() && request.auth.uid == uid;
-        allow read: if isAdmin();
+      allow read: if owner(uid) || admin();
+      allow create: if owner(uid) && validProfile(request.resource.data)
+        && request.resource.data.keys().hasOnly(['name', 'email', 'bloodType',
+          'donationsTotal', 'livesHelped', 'bloodGivenL', 'streakCount',
+          'daysUntilEligible', 'nextEligibleDate', 'remindersEnabled', 'bookingSchemaVersion', 'createdAt', 'updatedAt'])
+        && request.resource.data.bookingSchemaVersion == 1
+        && request.resource.data.remindersEnabled == false
+        && request.resource.data.donationsTotal == 0
+        && request.resource.data.livesHelped == 0 && request.resource.data.bloodGivenL == 0
+        && request.resource.data.streakCount == 0 && request.resource.data.daysUntilEligible == 0
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if admin() || (owner(uid) && validProfile(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['name', 'bloodType', 'remindersEnabled', 'updatedAt'])
+        && request.resource.data.remindersEnabled is bool
+        && request.resource.data.updatedAt == request.time);
+      match /donationHistory/{id} {
+        allow read: if owner(uid) || admin();
+        allow write: if admin();
+      }
+      match /bookingState/{id} {
+        allow read: if owner(uid) || admin();
+        allow create: if owner(uid) && id == 'current'
+          && request.resource.data.keys().hasOnly(['appointmentId'])
+          && !exists(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId))
+          && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.userId == uid
+          && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.status == 'upcoming';
+        allow delete: if (owner(uid) || admin()) && id == 'current'
+          && getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId)).data.status in ['cancelled', 'completed'];
       }
     }
 
-    // ── Appointments ─────────────────────────────────────────────────────────
-    match /appointments/{docId} {
-      allow create: if isSignedIn()
-                    && request.resource.data.userId == request.auth.uid;
-      allow read:   if isSignedIn()
-                    && resource.data.userId == request.auth.uid;
-      allow read:   if isAdmin();
+    function validBooking(data, id) {
+      let slot = get(/databases/$(database)/documents/slots/$(data.slotId)).data;
+      let center = get(/databases/$(database)/documents/centers/$(data.centerId)).data;
+      let profile = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return data.keys().hasOnly(['userId', 'centerId', 'centerName', 'centerAddress',
+          'date', 'time', 'status', 'createdAt', 'slotId', 'scheduledAt', 'questionnaire'])
+        && profile.get('bookingSchemaVersion', 0) == 1
+        && data.userId == request.auth.uid && data.status == 'upcoming'
+        && data.createdAt == request.time && data.date is string && data.date.size() <= 50
+        && data.scheduledAt is timestamp && data.scheduledAt > request.time
+        && data.scheduledAt >= profile.get('nextEligibleAt', request.time)
+        && data.questionnaire == {'q1': true, 'q2': true, 'q3': true, 'q4': true, 'q5': true}
+        && slot.enabled == true && slot.appointmentId == null
+        && slot.centerId == data.centerId && slot.scheduledAt == data.scheduledAt
+        && slot.time == data.time && center.slotStatus != 'full'
+        && center.name == data.centerName && center.address == data.centerAddress
+        && getAfter(/databases/$(database)/documents/slots/$(data.slotId)).data.appointmentId == id
+        && !exists(/databases/$(database)/documents/users/$(request.auth.uid)/bookingState/current)
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/bookingState/current).data.appointmentId == id;
+    }
+    function releasedSlot(data) {
+      return data.get('slotId', '') == '' ||
+        getAfter(/databases/$(database)/documents/slots/$(data.slotId)).data.appointmentId == null;
+    }
+    match /appointments/{id} {
+      allow create: if signedIn() && validBooking(request.resource.data, id);
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || admin());
+      allow update: if resource.data.status == 'upcoming' && (
+        ((owner(resource.data.userId) || admin()) && request.resource.data.status == 'cancelled'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt'])
+          && request.resource.data.cancelledAt == request.time && releasedSlot(resource.data))
+        || (admin() && request.resource.data.status == 'completed'
+          && resource.data.get('scheduledAt', request.time) <= request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'completedAt'])
+          && request.resource.data.completedAt == request.time));
     }
 
-    // ── Notifications ─────────────────────────────────────────────────────────
-    match /notifications/{uid}/items/{docId} {
-      allow read, write: if isSignedIn() && request.auth.uid == uid;
+    // Slots contain availability and an opaque reservation id, never screening data.
+    match /slots/{id} {
+      allow read: if signedIn();
+      allow create, delete: if admin();
+      allow update: if admin() || (signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['appointmentId'])
+        && ((resource.data.enabled == true && resource.data.appointmentId == null
+          && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.userId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.slotId == id
+          && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.createdAt == request.time)
+        || (request.resource.data.appointmentId == null
+          && getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId)).data.userId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId)).data.status == 'cancelled')));
     }
-
-    // ── Centers ──────────────────────────────────────────────────────────────
-    // Any signed-in user can create (for seeding on first run).
-    // Only admin can update/delete after that.
-    match /centers/{docId} {
-      allow read:   if isSignedIn();
-      allow create: if isSignedIn();
-      allow update, delete: if isAdmin();
+    match /centers/{id} {
+      allow read: if signedIn();
+      allow write: if admin();
     }
-
-    // ── Blood supply ──────────────────────────────────────────────────────────
-    match /bloodSupply/{docId} {
-      allow read:   if isSignedIn();
-      allow create: if isSignedIn();
-      allow update, delete: if isAdmin();
+    match /bloodSupply/{id} {
+      allow read: if signedIn();
+      allow write: if admin();
+    }
+    match /notifications/{uid}/items/{id} {
+      allow read, write: if owner(uid);
+    }
+    match /feedback/{id} {
+      allow create: if signedIn() && request.resource.data.keys()
+        .hasOnly(['userId', 'category', 'subject', 'message', 'createdAt'])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.category in ['Bug Report', 'Feature Request', 'General Feedback', 'Donation Experience', 'Other']
+        && request.resource.data.subject is string && request.resource.data.subject.size() > 0
+        && request.resource.data.subject.size() <= 120
+        && request.resource.data.message is string && request.resource.data.message.size() > 0
+        && request.resource.data.message.size() <= 5000
+        && request.resource.data.createdAt == request.time;
+      allow read: if admin();
     }
   }
 }

@@ -3,7 +3,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../../core/theme.dart';
 import '../../../core/theme_extensions.dart';
-import '../../../models/booking.dart';
 import '../../../providers/app_provider.dart';
 
 class ConfirmedStep extends StatelessWidget {
@@ -13,10 +12,14 @@ class ConfirmedStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final selectedCenter = context.select((AppProvider p) => p.selectedCenter);
     final selectedSlot = context.select((AppProvider p) => p.selectedSlot);
-    final selectedDateIndex = context.select((AppProvider p) => p.selectedDateIndex);
+    final selectedDateIndex = context.select(
+      (AppProvider p) => p.selectedDateIndex,
+    );
     final center = selectedCenter;
     final slot = selectedSlot;
-    final date = bookingDates[selectedDateIndex];
+    final date = context
+        .read<AppProvider>()
+        .bookingDateLabels[selectedDateIndex];
 
     return Scaffold(
       body: SafeArea(
@@ -33,14 +36,20 @@ class ConfirmedStep extends StatelessWidget {
                       width: 96,
                       height: 96,
                       decoration: BoxDecoration(
-                        color: context.isDark ? AppColors.successLightDark : AppColors.successLight,
+                        color: context.isDark
+                            ? AppColors.successLightDark
+                            : AppColors.successLight,
                         shape: BoxShape.circle,
                         border: Border.all(
-                            color: AppColors.success.withValues(alpha: 0.4),
-                            width: 4),
+                          color: AppColors.success.withValues(alpha: 0.4),
+                          width: 4,
+                        ),
                       ),
-                      child: const Icon(Icons.check_rounded,
-                          color: AppColors.success, size: 52),
+                      child: const Icon(
+                        Icons.check_rounded,
+                        color: AppColors.success,
+                        size: 52,
+                      ),
                     ),
                     const SizedBox(height: 24),
 
@@ -88,16 +97,18 @@ class ConfirmedStep extends StatelessWidget {
                           ),
                           Padding(
                             padding: EdgeInsets.symmetric(vertical: 10),
-                            child: Divider(color: context.colorBorder, height: 1),
+                            child: Divider(
+                              color: context.colorBorder,
+                              height: 1,
+                            ),
                           ),
-                          _TicketRow(
-                            emoji: '📅',
-                            label: 'Date',
-                            value: date,
-                          ),
+                          _TicketRow(emoji: '📅', label: 'Date', value: date),
                           Padding(
                             padding: EdgeInsets.symmetric(vertical: 10),
-                            child: Divider(color: context.colorBorder, height: 1),
+                            child: Divider(
+                              color: context.colorBorder,
+                              height: 1,
+                            ),
                           ),
                           _TicketRow(
                             emoji: '⏰',
@@ -106,7 +117,10 @@ class ConfirmedStep extends StatelessWidget {
                           ),
                           Padding(
                             padding: EdgeInsets.symmetric(vertical: 10),
-                            child: Divider(color: context.colorBorder, height: 1),
+                            child: Divider(
+                              color: context.colorBorder,
+                              height: 1,
+                            ),
                           ),
                           _TicketRow(
                             emoji: '📍',
@@ -166,24 +180,32 @@ class ConfirmedStep extends StatelessWidget {
                         backgroundColor: AppColors.primary,
                         padding: const EdgeInsets.symmetric(vertical: 15),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14)),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
                       ),
                       child: Text(
                         'Back to Home',
                         style: GoogleFonts.dmSans(
-                            fontSize: 15, fontWeight: FontWeight.w700),
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 6),
                   TextButton(
-                    onPressed: () => context.read<AppProvider>().resetBooking(),
+                    onPressed: () {
+                      final provider = context.read<AppProvider>();
+                      provider.resetBooking();
+                      provider.setIndex(4);
+                    },
                     child: Text(
-                      'Book another appointment',
+                      'View appointments',
                       style: GoogleFonts.dmSans(
-                          fontSize: 13,
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w600),
+                        fontSize: 13,
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
@@ -201,8 +223,11 @@ class _TicketRow extends StatelessWidget {
   final String label;
   final String value;
 
-  const _TicketRow(
-      {required this.emoji, required this.label, required this.value});
+  const _TicketRow({
+    required this.emoji,
+    required this.label,
+    required this.value,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -210,23 +235,27 @@ class _TicketRow extends StatelessWidget {
       children: [
         Text(emoji, style: const TextStyle(fontSize: 18)),
         const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: GoogleFonts.dmSans(
-                  fontSize: 11, color: context.colorTextMuted),
-            ),
-            Text(
-              value,
-              style: GoogleFonts.dmSans(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: context.colorTextPrimary,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: GoogleFonts.dmSans(
+                  fontSize: 11,
+                  color: context.colorTextMuted,
+                ),
               ),
-            ),
-          ],
+              Text(
+                value,
+                style: GoogleFonts.dmSans(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: context.colorTextPrimary,
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );

@@ -48,3 +48,10 @@ app.*.map.json
 google-services.json
 GoogleService-Info.plist
 lib/firebase_options.dart
+
+# Local Firebase emulator test tools
+node_modules/
+*-debug.log
+
+# Firebase CLI crash diagnostics can include local account metadata
+firepit-log.txt

@@ -53,6 +53,7 @@ class _LoginScreenState extends State<LoginScreen>
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final auth = context.read<ap.AuthProvider>();
+    if (auth.isLoading) return;
     auth.clearError();
     final ok = await auth.signIn(
       email: _emailCtrl.text,
@@ -112,229 +113,245 @@ class _LoginScreenState extends State<LoginScreen>
           child: SlideTransition(
             position: _slideAnim,
             child: LayoutBuilder(
-          builder: (context, constraints) {
-            final maxW =
-                constraints.maxWidth > 480 ? 480.0 : constraints.maxWidth;
-            return Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: maxW),
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(24, 40, 24, 24 + bottomPad),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Logo
-                        Row(
+              builder: (context, constraints) {
+                final maxW = constraints.maxWidth > 480
+                    ? 480.0
+                    : constraints.maxWidth;
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: maxW),
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(24, 40, 24, 24 + bottomPad),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const BloodDropIcon(
-                                size: 28, color: AppColors.primary),
-                            const SizedBox(width: 8),
+                            // Logo
+                            Row(
+                              children: [
+                                const BloodDropIcon(
+                                  size: 28,
+                                  color: AppColors.primary,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'LifeLink',
+                                    style: GoogleFonts.dmSerifDisplay(
+                                      fontSize: 26,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 32),
+
                             Text(
-                              'LifeLink',
+                              'Welcome back',
                               style: GoogleFonts.dmSerifDisplay(
-                                fontSize: 26,
-                                color: AppColors.primary,
+                                fontSize: 28,
+                                color: context.colorTextPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Sign in to continue saving lives.',
+                              style: GoogleFonts.dmSans(
+                                fontSize: 14,
+                                color: context.colorTextSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 32),
+
+                            // Email
+                            _FieldLabel(label: 'Email'),
+                            const SizedBox(height: 6),
+                            TextFormField(
+                              controller: _emailCtrl,
+                              keyboardType: TextInputType.emailAddress,
+                              textInputAction: TextInputAction.next,
+                              style: GoogleFonts.dmSans(
+                                fontSize: 14,
+                                color: context.colorTextPrimary,
+                              ),
+                              decoration: _inputDecoration(
+                                context,
+                                hint: 'you@example.com',
+                                icon: Icons.email_outlined,
+                              ),
+                              validator: (v) {
+                                if (v == null || v.trim().isEmpty) {
+                                  return 'Email is required.';
+                                }
+                                if (!v.contains('@')) {
+                                  return 'Enter a valid email.';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 16),
+
+                            // Password
+                            _FieldLabel(label: 'Password'),
+                            const SizedBox(height: 6),
+                            TextFormField(
+                              controller: _passCtrl,
+                              obscureText: _obscure,
+                              textInputAction: TextInputAction.done,
+                              onFieldSubmitted: (_) => _submit(),
+                              style: GoogleFonts.dmSans(
+                                fontSize: 14,
+                                color: context.colorTextPrimary,
+                              ),
+                              decoration:
+                                  _inputDecoration(
+                                    context,
+                                    hint: '••••••••',
+                                    icon: Icons.lock_outline_rounded,
+                                  ).copyWith(
+                                    suffixIcon: IconButton(
+                                      icon: Icon(
+                                        _obscure
+                                            ? Icons.visibility_off_outlined
+                                            : Icons.visibility_outlined,
+                                        color: context.colorTextMuted,
+                                        size: 20,
+                                      ),
+                                      onPressed: () =>
+                                          setState(() => _obscure = !_obscure),
+                                    ),
+                                  ),
+                              validator: (v) {
+                                if (v == null || v.isEmpty) {
+                                  return 'Password is required.';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 8),
+
+                            // Forgot password
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: isLoading ? null : _forgotPassword,
+                                style: TextButton.styleFrom(
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: const Size(0, 36),
+                                ),
+                                child: Text(
+                                  _resetSent
+                                      ? 'Reset email sent ✓'
+                                      : 'Forgot password?',
+                                  style: GoogleFonts.dmSans(
+                                    fontSize: 13,
+                                    color: _resetSent
+                                        ? AppColors.success
+                                        : AppColors.primary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+
+                            // Sign in button
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton(
+                                onPressed: isLoading ? null : _submit,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primary,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 15,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: isLoading
+                                    ? const SizedBox(
+                                        height: 20,
+                                        width: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : Text(
+                                        'Sign In',
+                                        style: GoogleFonts.dmSans(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+
+                            // Sign up link
+                            Center(
+                              child: Wrap(
+                                alignment: WrapAlignment.center,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    "Don't have an account? ",
+                                    style: GoogleFonts.dmSans(
+                                      fontSize: 13,
+                                      color: context.colorTextSecondary,
+                                    ),
+                                  ),
+                                  GestureDetector(
+                                    onTap: () => Navigator.of(context).push(
+                                      SlideUpPageRoute(
+                                        page: const RegisterScreen(),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Sign up',
+                                      style: GoogleFonts.dmSans(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 32),
-
-                        Text(
-                          'Welcome back',
-                          style: GoogleFonts.dmSerifDisplay(
-                            fontSize: 28,
-                            color: context.colorTextPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Sign in to continue saving lives.',
-                          style: GoogleFonts.dmSans(
-                            fontSize: 14,
-                            color: context.colorTextSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 32),
-
-                        // Email
-                        _FieldLabel(label: 'Email'),
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          controller: _emailCtrl,
-                          keyboardType: TextInputType.emailAddress,
-                          textInputAction: TextInputAction.next,
-                          style: GoogleFonts.dmSans(
-                              fontSize: 14,
-                              color: context.colorTextPrimary),
-                          decoration: _inputDecoration(context, hint: 'you@example.com',
-                            icon: Icons.email_outlined,
-                          ),
-                          validator: (v) {
-                            if (v == null || v.trim().isEmpty) {
-                              return 'Email is required.';
-                            }
-                            if (!v.contains('@')) {
-                              return 'Enter a valid email.';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Password
-                        _FieldLabel(label: 'Password'),
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          controller: _passCtrl,
-                          obscureText: _obscure,
-                          textInputAction: TextInputAction.done,
-                          onFieldSubmitted: (_) => _submit(),
-                          style: GoogleFonts.dmSans(
-                              fontSize: 14,
-                              color: context.colorTextPrimary),
-                          decoration: _inputDecoration(context, hint: '••••••••',
-                            icon: Icons.lock_outline_rounded,
-                          ).copyWith(
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                _obscure
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined,
-                                color: context.colorTextMuted,
-                                size: 20,
-                              ),
-                              onPressed: () =>
-                                  setState(() => _obscure = !_obscure),
-                            ),
-                          ),
-                          validator: (v) {
-                            if (v == null || v.isEmpty) {
-                              return 'Password is required.';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 8),
-
-                        // Forgot password
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton(
-                            onPressed: isLoading ? null : _forgotPassword,
-                            style: TextButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              minimumSize: const Size(0, 36),
-                            ),
-                            child: Text(
-                              _resetSent
-                                  ? 'Reset email sent ✓'
-                                  : 'Forgot password?',
-                              style: GoogleFonts.dmSans(
-                                fontSize: 13,
-                                color: _resetSent
-                                    ? AppColors.success
-                                    : AppColors.primary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-
-                        // Sign in button
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton(
-                            onPressed: isLoading ? null : _submit,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primary,
-                              foregroundColor: Colors.white,
-                              padding:
-                                  const EdgeInsets.symmetric(vertical: 15),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            child: isLoading
-                                ? const SizedBox(
-                                    height: 20,
-                                    width: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : Text(
-                                    'Sign In',
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-
-                        // Sign up link
-                        Center(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                "Don't have an account? ",
-                                style: GoogleFonts.dmSans(
-                                  fontSize: 13,
-                                  color: context.colorTextSecondary,
-                                ),
-                              ),
-                              GestureDetector(
-                                onTap: () => Navigator.of(context).push(
-                                  SlideUpPageRoute(
-                                    page: const RegisterScreen(),
-                                  ),
-                                ),
-                                child: Text(
-                                  'Sign up',
-                                  style: GoogleFonts.dmSans(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ),
-            );
-          },
-        ),
+                );
+              },
+            ),
           ),
         ),
       ),
     );
   }
 
-  InputDecoration _inputDecoration(BuildContext context, {
+  InputDecoration _inputDecoration(
+    BuildContext context, {
     required String hint,
     required IconData icon,
   }) {
     return InputDecoration(
       hintText: hint,
-      hintStyle:
-          GoogleFonts.dmSans(fontSize: 14, color: context.colorTextMuted),
+      hintStyle: GoogleFonts.dmSans(
+        fontSize: 14,
+        color: context.colorTextMuted,
+      ),
       prefixIcon: Icon(icon, color: context.colorTextMuted, size: 20),
       filled: true,
       fillColor: context.colorSurface,
-      contentPadding:
-          const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: context.colorBorder),
@@ -345,8 +362,7 @@ class _LoginScreenState extends State<LoginScreen>
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide:
-            const BorderSide(color: AppColors.primary, width: 1.5),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),

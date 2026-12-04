@@ -5,11 +5,13 @@ class TimeSlot {
   final String id;
   final String time;
   final bool available;
+  final DateTime? scheduledAt;
 
   const TimeSlot({
     required this.id,
     required this.time,
     required this.available,
+    this.scheduledAt,
   });
 }
 
@@ -24,25 +26,54 @@ final List<TimeSlot> availableSlots = const [
   TimeSlot(id: 's8', time: '4:00 PM', available: true),
 ];
 
-/// Returns the next 6 booking dates starting from tomorrow.
-List<String> get bookingDates {
-  final result = <String>[];
-  var d = DateTime.now().add(const Duration(days: 1));
-  const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const monthNames = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
-  while (result.length < 6) {
-    result.add(
-      '${dayNames[d.weekday - 1]}, ${monthNames[d.month - 1]} ${d.day}',
-    );
-    d = d.add(const Duration(days: 1));
-  }
-  return result;
+/// Donation center schedules use Manila time, independently of device time zone.
+DateTime manilaNow() => DateTime.now().toUtc().add(const Duration(hours: 8));
+
+List<DateTime> bookingDays({DateTime? now}) {
+  final today = now ?? manilaNow();
+  return List.generate(
+    6,
+    (i) => DateTime.utc(today.year, today.month, today.day + i + 1),
+  );
 }
 
-// ── Screener questions ────────────────────────────────────────────────────────
+String bookingDateLabel(DateTime day) {
+  const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return '${weekdays[day.weekday - 1]}, ${months[day.month - 1]} ${day.day}, ${day.year}';
+}
+
+List<String> get bookingDates => bookingDays().map(bookingDateLabel).toList();
+
+DateTime slotInstant(DateTime day, String time) {
+  final parts = time.split(RegExp(r'[: ]'));
+  var hour = int.parse(parts[0]) % 12;
+  if (parts[2] == 'PM') hour += 12;
+  return DateTime.utc(
+    day.year,
+    day.month,
+    day.day,
+    hour,
+    int.parse(parts[1]),
+  ).subtract(const Duration(hours: 8));
+}
+
+String scheduleId(String centerId, DateTime instant) =>
+    '${centerId}_${instant.toUtc().millisecondsSinceEpoch}';
+
 class ScreenerQuestion {
   final String id;
   final String question;
@@ -51,21 +82,24 @@ class ScreenerQuestion {
 }
 
 final List<ScreenerQuestion> screenerQuestions = const [
+  ScreenerQuestion(id: 'q1', question: 'Are you feeling well today?'),
   ScreenerQuestion(
-      id: 'q1', question: 'Are you feeling well today?'),
+    id: 'q2',
+    question: 'Have you eaten a full meal in the last 4 hours?',
+  ),
   ScreenerQuestion(
-      id: 'q2',
-      question: 'Have you eaten a full meal in the last 4 hours?'),
+    id: 'q3',
+    question: 'Are you free from any fever or cold in the past 7 days?',
+  ),
   ScreenerQuestion(
-      id: 'q3',
-      question: 'Are you free from any fever or cold in the past 7 days?'),
+    id: 'q4',
+    question: 'Have you avoided alcohol in the past 24 hours?',
+  ),
   ScreenerQuestion(
-      id: 'q4',
-      question: 'Have you avoided alcohol in the past 24 hours?'),
-  ScreenerQuestion(
-      id: 'q5',
-      question:
-          'Are you free from any recent tattoo or piercing in the past 6 months?'),
+    id: 'q5',
+    question:
+        'Are you free from any recent tattoo or piercing in the past 6 months?',
+  ),
 ];
 
 // ── Persisted appointment ─────────────────────────────────────────────────────
@@ -81,6 +115,9 @@ class Appointment {
   final String time;
   final AppointmentStatus status;
   final DateTime? createdAt;
+  final DateTime? scheduledAt;
+  final String slotId;
+  final Map<String, bool> questionnaire;
 
   const Appointment({
     required this.id,
@@ -92,6 +129,9 @@ class Appointment {
     required this.time,
     this.status = AppointmentStatus.upcoming,
     this.createdAt,
+    this.scheduledAt,
+    this.slotId = '',
+    this.questionnaire = const {},
   });
 
   factory Appointment.fromFirestore(DocumentSnapshot doc) {
@@ -107,19 +147,25 @@ class Appointment {
       time: d['time'] as String? ?? '',
       status: _parseStatus(d['status'] as String?),
       createdAt: ts?.toDate(),
+      scheduledAt: (d['scheduledAt'] as Timestamp?)?.toDate(),
+      slotId: d['slotId'] as String? ?? '',
+      questionnaire: Map<String, bool>.from(d['questionnaire'] as Map? ?? {}),
     );
   }
 
   Map<String, dynamic> toFirestore() => {
-        'userId': userId,
-        'centerName': centerName,
-        'centerAddress': centerAddress,
-        'centerId': centerId,
-        'date': date,
-        'time': time,
-        'status': status.name,
-        'createdAt': FieldValue.serverTimestamp(),
-      };
+    'userId': userId,
+    'centerName': centerName,
+    'centerAddress': centerAddress,
+    'centerId': centerId,
+    'date': date,
+    'time': time,
+    'status': status.name,
+    'createdAt': FieldValue.serverTimestamp(),
+    if (scheduledAt != null) 'scheduledAt': Timestamp.fromDate(scheduledAt!),
+    'slotId': slotId,
+    'questionnaire': questionnaire,
+  };
 
   static AppointmentStatus _parseStatus(String? raw) {
     switch (raw) {

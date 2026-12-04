@@ -1,7 +1,12 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'core/theme.dart';
 import 'firebase_options.dart';
 import 'providers/app_provider.dart';
@@ -11,34 +16,65 @@ import 'screens/admin/admin_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'shell.dart';
 
-const String _adminEmail = 'admin@lifelink.app';
 // Set to true to run without Firebase (demo mode with hardcoded data).
 // To enable demo mode: flutter run --dart-define=DEMO_MODE=true
 const bool demoMode = bool.fromEnvironment('DEMO_MODE', defaultValue: false);
+const bool useFirebaseEmulators = bool.fromEnvironment(
+  'USE_FIREBASE_EMULATORS',
+);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  GoogleFonts.config.allowRuntimeFetching = false;
 
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.dark,
-  ));
-  await ReminderService.initialize();
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+    ),
+  );
+  try {
+    await ReminderService.initialize();
+  } catch (error) {
+    debugPrint('Notifications unavailable: $error');
+  }
 
   bool firebaseReady = false;
   if (!demoMode) {
     try {
       debugPrint('Attempting Firebase initialization...');
-      debugPrint('Platform: ${DefaultFirebaseOptions.currentPlatform.projectId}');
-      
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
+      debugPrint(
+        'Backend: ${useFirebaseEmulators ? 'local emulators' : 'configured Firebase project'}',
       );
+
+      await Firebase.initializeApp(
+        options: useFirebaseEmulators
+            ? const FirebaseOptions(
+                apiKey: 'demo-api-key',
+                appId: '1:123456789:web:123456789',
+                messagingSenderId: '123456789',
+                projectId: 'demo-lifelink',
+                authDomain: 'demo-lifelink.firebaseapp.com',
+              )
+            : DefaultFirebaseOptions.currentPlatform,
+      );
+      if (useFirebaseEmulators) {
+        final defaultHost =
+            !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+            ? '10.0.2.2'
+            : '127.0.0.1';
+        const configuredHost = String.fromEnvironment('FIREBASE_EMULATOR_HOST');
+        final host = configuredHost.isEmpty ? defaultHost : configuredHost;
+        await FirebaseAuth.instance.useAuthEmulator(host, 9099);
+        FirebaseFirestore.instance.settings = const Settings(
+          persistenceEnabled: false,
+        );
+        FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
+      }
       firebaseReady = true;
       debugPrint('✅ Firebase initialized successfully');
-      // NOTE: Seeding is now done after sign-in inside AppProvider.startSession
-      // so it runs with auth context. Do NOT seed here.
+      // Shared example data is published explicitly from the admin panel.
     } catch (e, stackTrace) {
       debugPrint('❌ Firebase initialization failed: $e');
       debugPrint('Stack trace: $stackTrace');
@@ -67,9 +103,11 @@ class LifeLinkApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(
-            create: (_) => ap.AuthProvider(demoMode: demoMode)),
+          create: (_) => ap.AuthProvider(demoMode: demoMode || !firebaseReady),
+        ),
         ChangeNotifierProvider(
-            create: (_) => AppProvider(demoMode: demoMode)),
+          create: (_) => AppProvider(demoMode: demoMode || !firebaseReady),
+        ),
       ],
       child: _ThemedApp(firebaseReady: firebaseReady, demoMode: demoMode),
     );
@@ -79,20 +117,22 @@ class LifeLinkApp extends StatelessWidget {
 class _ThemedApp extends StatelessWidget {
   final bool firebaseReady;
   final bool demoMode;
-  
+
   const _ThemedApp({required this.firebaseReady, required this.demoMode});
 
   @override
   Widget build(BuildContext context) {
     final isDarkMode = context.select((AppProvider p) => p.isDarkMode);
-    
+
     return MaterialApp(
       title: 'LifeLink',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(isDark: false),
       darkTheme: buildAppTheme(isDark: true),
       themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
-      home: demoMode || firebaseReady ? const _AuthGate() : const _SetupBanner(),
+      home: demoMode || firebaseReady
+          ? const _AuthGate()
+          : const _SetupBanner(),
     );
   }
 }
@@ -110,6 +150,7 @@ class _AuthGate extends StatefulWidget {
 
 class _AuthGateState extends State<_AuthGate> {
   String? _activeUid; // uid whose session is currently running
+  bool _activeAdmin = false;
 
   @override
   Widget build(BuildContext context) {
@@ -128,25 +169,28 @@ class _AuthGateState extends State<_AuthGate> {
 
       case ap.AuthStatus.authenticated:
         final uid = authProvider.currentUid;
-        final email = authProvider.currentEmail ?? authProvider.firebaseUser?.email ?? '';
-        final isAdmin = email == _adminEmail;
+        final isAdmin = authProvider.isAdmin;
 
         // Only start a new session when the uid actually changes
-        if (uid != null && uid != _activeUid) {
+        if (uid != null && (uid != _activeUid || isAdmin != _activeAdmin)) {
           _activeUid = uid;
+          _activeAdmin = isAdmin;
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            // Admin doesn't need AppProvider streams
-            if (!isAdmin && mounted) appProvider.startSession(uid);
+            if (!mounted || _activeUid != uid || _activeAdmin != isAdmin) {
+              return;
+            }
+            appProvider.clearSession();
+            if (!isAdmin) appProvider.startSession(uid);
           });
         }
-         return isAdmin ? AdminScreen(demoMode: demoMode) : const AppShell();
+        return isAdmin ? AdminScreen(demoMode: demoMode) : const AppShell();
 
       case ap.AuthStatus.unauthenticated:
         // Only clear once when transitioning away from a session
         if (_activeUid != null) {
           _activeUid = null;
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) appProvider.clearSession();
+            if (mounted && _activeUid == null) appProvider.clearSession();
           });
         }
         return const LoginScreen();
@@ -169,15 +213,17 @@ class _SetupBanner extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.warning_amber_rounded,
-                    color: AppColors.warning, size: 56),
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  color: AppColors.warning,
+                  size: 56,
+                ),
                 const SizedBox(height: 20),
                 Text(
                   'Firebase initialization failed',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 12),
@@ -188,10 +234,11 @@ class _SetupBanner extends StatelessWidget {
                   'Or to reconfigure Firebase:\n'
                   'dart pub global activate flutterfire_cli\n'
                   'flutterfire configure',
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyMedium
-                      ?.copyWith(color: Theme.of(context).brightness == Brightness.dark ? AppColors.textSecondaryDark : AppColors.textSecondary),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? AppColors.textSecondaryDark
+                        : AppColors.textSecondary,
+                  ),
                   textAlign: TextAlign.center,
                 ),
               ],

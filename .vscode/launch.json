@@ -1,0 +1,26 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "LifeLink donor demo (Chrome)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "deviceId": "chrome",
+      "toolArgs": [
+        "--dart-define=DEMO_MODE=true"
+      ]
+    },
+    {
+      "name": "LifeLink admin demo (Chrome)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "deviceId": "chrome",
+      "toolArgs": [
+        "--dart-define=DEMO_MODE=true",
+        "--dart-define=DEMO_ADMIN=true"
+      ]
+    }
+  ]
+}

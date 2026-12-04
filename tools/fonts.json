@@ -1,0 +1,102 @@
+[
+  {
+    "name": "DMSans-Thin.ttf",
+    "sha256": "601d4173f0ce21def027f8547233b19275fc02ebc2def734d7998a1b6077ba7e",
+    "size": 48268
+  },
+  {
+    "name": "DMSans-ExtraLight.ttf",
+    "sha256": "770e95cab060180400fd6f3a36c073275fa857d7cd458cccf986dff53c8278dc",
+    "size": 48332
+  },
+  {
+    "name": "DMSans-Light.ttf",
+    "sha256": "ef0f52c210933e60e25b78ddce88f187ce7e3fc4eb237fa8c387ec8f95d58c34",
+    "size": 48272
+  },
+  {
+    "name": "DMSans-Regular.ttf",
+    "sha256": "6fd5773a637cb4a7c36839eeca3106dcd1a8d92b138d1652e60fd4b2e31f74ab",
+    "size": 48256
+  },
+  {
+    "name": "DMSans-Medium.ttf",
+    "sha256": "2e9fd260f8833152c4b6066527d1b9591e1afb50a341a2eac825c9b4d29ba414",
+    "size": 48284
+  },
+  {
+    "name": "DMSans-SemiBold.ttf",
+    "sha256": "ab86961acdc191ac6c41bea55b4a5dbc4b2930918bfdbe8150a813c03aa59529",
+    "size": 48256
+  },
+  {
+    "name": "DMSans-Bold.ttf",
+    "sha256": "37e0c64412c4bc4238d29a8f2efe99d52201747f206a3600f36cd228b1168f55",
+    "size": 48176
+  },
+  {
+    "name": "DMSans-ExtraBold.ttf",
+    "sha256": "8fdc879a693658a3b8d9fa63a066e1c744a3b7ef3aedb32cf8a15ba89281c574",
+    "size": 48248
+  },
+  {
+    "name": "DMSans-Black.ttf",
+    "sha256": "295f40a12bf52afc79cb43e681dc0d3c9bd2237892a588f7ff538161e4bde2e1",
+    "size": 48272
+  },
+  {
+    "name": "DMSans-ThinItalic.ttf",
+    "sha256": "7d80ca4aa8ef3d2c0ae6c757f85a692a047f92215c3d62628b0643bc5870d69e",
+    "size": 51228
+  },
+  {
+    "name": "DMSans-ExtraLightItalic.ttf",
+    "sha256": "0e7b71bfec4a5a22672f5b608a3e284be7d985b080ff420164259cb674d5fb48",
+    "size": 51292
+  },
+  {
+    "name": "DMSans-LightItalic.ttf",
+    "sha256": "2a09a525e9844b8b95687989ed80ea58aa8513a6f0ead10059397b6902c42e7f",
+    "size": 51240
+  },
+  {
+    "name": "DMSans-Italic.ttf",
+    "sha256": "8eba278be309d122c8408c17fc776294ad3ab4bc3b2bafb1f9f247516d764696",
+    "size": 51120
+  },
+  {
+    "name": "DMSans-MediumItalic.ttf",
+    "sha256": "0c172a4900aa8f45009e3940dfa69c4f85818d2c6e4621a5efad4645df02c1b5",
+    "size": 51260
+  },
+  {
+    "name": "DMSans-SemiBoldItalic.ttf",
+    "sha256": "94b43d97d2c773accdc05c44d58ea89b582a2879363d778f00316ed9d684a055",
+    "size": 51132
+  },
+  {
+    "name": "DMSans-BoldItalic.ttf",
+    "sha256": "dd30e2b3372624e4c4fe87c3f4b34082bfddf814d2d1d6495fafd595378d9247",
+    "size": 51104
+  },
+  {
+    "name": "DMSans-ExtraBoldItalic.ttf",
+    "sha256": "22de53dfbb1e183e87c7f0918f92d097caa4412465d9357ac9c77728e9c030d8",
+    "size": 51212
+  },
+  {
+    "name": "DMSans-BlackItalic.ttf",
+    "sha256": "2cf10416200d5edaaa17b14fbfd62ada8db60386c6fab553847d9e9c7dd45564",
+    "size": 51124
+  },
+  {
+    "name": "DMSerifDisplay-Regular.ttf",
+    "sha256": "173866b37d289a30ec54555d1ea0735bb0c09f17cdb63ec1fdbf5c484213f3ce",
+    "size": 52636
+  },
+  {
+    "name": "DMSerifDisplay-Italic.ttf",
+    "sha256": "3bd13a4c862b21bace2469f88815b79a50940d63aa5fb0ac4a446e96f4128156",
+    "size": 50600
+  }
+]

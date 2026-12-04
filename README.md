@@ -1,275 +1,193 @@
 # LifeLink
 
-> A blood donation companion app built with Flutter + Firebase — designed for donors in Metro Manila.
+A blood donation companion prototype for Metro Manila, built by Jaika Remina Madrid with Flutter and Firebase.
 
-LifeLink helps you track your eligibility, find nearby donation centers, book appointments, and respond to urgent blood shortage alerts. All donor data, bookings, notifications, and blood supply levels are persisted in **Cloud Firestore** with real-time updates.
-
----
+LifeLink demonstrates donor registration, appointment booking, donation history, blood supply dashboards, maps, and administration. It is a portfolio prototype using example centers and inventory. It has no hospital integration or patient matching service.
 
 ## Features
 
-### Authentication
-- Email/password sign-up and sign-in via Firebase Auth
-- Blood type selection during registration
-- Forgot password / email reset flow
-- Automatic auth-gate routing (login ↔ app shell)
+- Firebase email/password authentication and password reset.
+- Provider state management with real-time Cloud Firestore streams.
+- A four-step booking flow: published slot, screening, review, and confirmation.
+- Transactional reservations: one donor per published slot and one upcoming appointment per donor.
+- Cancellation releases the slot and the donor's booking lock atomically.
+- Administrator completion updates totals, history, challenges, and badges in a single transaction. Repeating completion does not count a donation twice.
+- Blood supply and center administration protected by an `admin` Firebase Auth custom claim.
+- OpenStreetMap center map with search and availability filters.
+- Donation history, achievements, donor QR display, and example community rankings.
+- Light and dark themes, bundled fonts, help, About, and feedback saved to Firestore.
+- Visible loading failures with retry controls; booking is blocked while critical donor data is unavailable.
+- Optional Android/iOS local reminders 24 hours before an appointment, enabled through Settings with notification permission. Android uses inexact scheduling.
 
-### Home Dashboard
-- Personalized greeting with blood type badge (live from Firestore)
-- Eligibility card showing days until next donation
-- Blood supply grid for all 8 blood types — **live Firestore data**, editable by admin
-- Personal impact stats — donations, lives helped, blood given
-- Quick-access list of nearby donation centers (live from Firestore)
+## Run the portfolio demo
 
-### Pulse Alert
-- Full-screen urgent shortage overlay
-- Shows blood type needed, supply percentage, and nearest open centers
-- One-tap action to jump straight to booking
+Prerequisites: Flutter 3.44.2 / Dart 3.12.2 or a compatible newer SDK.
 
-### Alerts
-- Real-time notification feed per user from Firestore
-- Grouped New / Earlier with unread badge count
-- Mark all as read — persisted to Firestore (batch write)
-- Seed notifications created automatically on registration
+The generated Firebase configuration is intentionally ignored by Git. Copy the example configuration before compiling a fresh checkout, including demo builds:
 
-### Booking Wizard
-A 4-step appointment flow:
-1. **Slot picker** — select donation center, date, and time slot (live center data from Firestore)
-2. **Health screener** — questionnaire to ensure eligibility
-3. **Review** — confirm appointment details before booking
-4. **Confirmation** — appointment saved to Firestore with status tracking
-
-Users can cancel upcoming appointments from the home screen or profile Appointments tab.
-
-**Note:** Local notification reminders are currently disabled due to API compatibility issues with `flutter_local_notifications` v22.3.0 on Windows. The infrastructure is in place to schedule reminders 24 hours before appointments once the API is updated.
-
-### Admin Panel
-- Analytics dashboard showing total users, appointments, completed donations
-- **User management** — view all registered donors with stats
-- **Appointment management** — complete upcoming appointments to update donor stats
-- **Blood supply editor** — adjust inventory levels for all 8 blood types
-- Real-time updates reflected across all users immediately
-- **Access:** Long-press the LifeLink logo 3 times on the home screen (hardcoded to `admin@lifelink.app` in demo mode)
-
-### Map
-- Interactive OpenStreetMap powered by `flutter_map`
-- Donation center pins with slot-availability indicators (live from Firestore)
-- Search by name or address, filter by "Slots open" or "Nearby"
-- Bottom sheet with center cards and direct booking CTA
-
-### Profile
-- Collapsing header with avatar, blood type (from Firestore), and donation streak
-- Six tabs: **Appointments · History · Challenges · Badges · Community · Settings**
-- **Appointments tab** — view all bookings with status badges (upcoming/completed/cancelled) and cancel upcoming appointments
-- **History tab** — donation records loaded from `users/{uid}/donationHistory` sub-collection
-- **Challenges tab** — track progress toward donation milestones with dynamic progress bars
-- **Badges tab** — earn badges based on donation stats (First Drop, 4-Streak, 10 Donations, Life Saver, Hero, Elite)
-- **Community tab** — leaderboard showing top donors (demo rankings)
-- **Settings tab** — notification preferences, dark mode toggle, help/FAQ, and sign out
-- Donor QR card dialog — scannable code for quick check-in at donation centers
-- Sign out with confirmation dialog
-
----
-
-## Tech Stack
-
-| | |
-|---|---|
-| Framework | Flutter (Dart SDK ^3.12.2) |
-| State Management | Provider ^6.1.2 |
-| Auth | Firebase Auth ^5.5.4 |
-| Database | Cloud Firestore ^5.6.8 |
-| Local Notifications | flutter_local_notifications ^18.0.1 |
-| Timezone | timezone ^0.9.5 |
-| Maps | flutter_map ^8.3.1 + latlong2 ^0.10.1 |
-| Fonts | google_fonts ^8.2.1 (DM Serif Display + DM Sans) |
-| Map Tiles | OpenStreetMap |
-
----
-
-## Project Structure
-
-```
-lib/
-├── main.dart                       # App entry + Firebase init + auth gate
-├── shell.dart                      # AppShell — IndexedStack + bottom nav + overlay
-├── firebase_options.dart           # FlutterFire config (generated by CLI)
-├── core/
-│   └── theme.dart                  # AppColors + theme builder
-├── models/
-│   ├── user_profile.dart           # UserProfile + fromFirestore/toFirestore
-│   ├── donation_center.dart        # DonationCenter + seed data
-│   ├── notification_item.dart      # NotificationItem + seed data
-│   ├── blood_supply.dart           # BloodSupplyEntry + seed data
-│   └── booking.dart                # TimeSlot, ScreenerQuestion, Appointment
-├── providers/
-│   ├── auth_provider.dart          # AuthProvider — sign-in/register/sign-out
-│   └── app_provider.dart           # AppProvider — real-time Firestore streams
-├── services/
-│   ├── auth_service.dart           # Firebase Auth wrapper
-│   └── firestore_service.dart      # All Firestore reads/writes
-└── screens/
-    ├── auth/
-    │   ├── login_screen.dart
-    │   └── register_screen.dart
-    ├── home/
-    ├── notifications/
-    ├── booking/
-    │   └── steps/
-    ├── map/
-    ├── profile/
-    ├── admin/                      # Admin panel (hidden button on home)
-    └── pulse_alert/
-```
-
----
-
-## Firestore Schema
-
-```
-users/{uid}
-  ├── name, email, bloodType
-  ├── donationsTotal, livesHelped, bloodGivenL
-  ├── streakCount, daysUntilEligible, nextEligibleDate
-  ├── challenges[]  (array of challenge objects with current/target/completed)
-  ├── badges[]      (array of badge objects with emoji/label/earned)
-  ├── createdAt, updatedAt
-  └── donationHistory/  ← sub-collection
-        └── {docId}: date, donatedAt, center, type, volumeL
-
-appointments/{docId}
-  ├── userId, centerId, centerName, centerAddress
-  ├── date, time
-  ├── status (upcoming | completed | cancelled)
-  ├── createdAt, completedAt, cancelledAt
-  └── questionnaire[] (health screening responses)
-
-notifications/{uid}/items/{docId}
-  ├── type, title, body
-  ├── isRead, hasAction, actionLabel
-  └── createdAt
-
-centers/{docId}          ← admin-managed, seeded once on first run
-  ├── name, address, hours, distanceKm
-  ├── slotStatus (open | limited | full)
-  └── lat, lng
-
-bloodSupply/{type}       ← admin-managed, seeded once on first run
-  └── type, percentage
-```
-
----
-
-## Getting Started
-
-### Prerequisites
-- Flutter SDK 3.12+ · Dart SDK 3.12+
-- A Firebase project (free Spark plan is fine)
-
-### 1 — Install the FlutterFire CLI
-
-```bash
-dart pub global activate flutterfire_cli
-firebase login
-```
-
-### 2 — Configure Firebase
-
-From the project root:
-
-```bash
-flutterfire configure
-```
-
-Follow the prompts to select or create your Firebase project and pick the target platforms (Android, iOS, Web, Windows). The CLI will:
-- Overwrite `lib/firebase_options.dart` with real values
-- Place `google-services.json` in `android/app/`
-- Place `GoogleService-Info.plist` in `ios/Runner/`
-
-### 3 — Enable Firebase services
-
-In the [Firebase Console](https://console.firebase.google.com):
-
-1. **Authentication** → Sign-in method → Enable **Email/Password**
-2. **Firestore Database** → Create database → Start in **test mode** (lock down rules before going to production)
-
-### 4 — Run
-
-```bash
-flutter pub get
-flutter run
-```
-
-The app will connect to Firebase by default. On first launch with a new Firebase project, the app auto-seeds donation centers and blood supply levels into Firestore. You can edit those documents directly in the Firebase Console — the app picks up changes in real time.
-
-#### Demo Mode (Optional)
-
-To run without Firebase using hardcoded demo data (useful for UI testing or when Firebase is not configured):
-
-```bash
-flutter run --dart-define=DEMO_MODE=true
-```
-
-In demo mode:
-- All Firebase operations are bypassed
-- Demo user: Jamie Donor (O+, 6 donations, 18 lives helped)
-- Demo centers, blood supply, and appointments are pre-populated
-- Changes are not persisted (reset on app restart)
-
----
-
-## Firestore Security Rules (production)
-
-Replace the default test rules with these before going live:
-
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-
-    // Users can only read/write their own profile
-    match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
-
-      match /donationHistory/{doc} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
-      }
-    }
-
-    // Appointments: owner read/create/cancel
-    match /appointments/{docId} {
-      allow create: if request.auth != null
-                    && request.resource.data.userId == request.auth.uid;
-      allow read: if request.auth != null
-                  && resource.data.userId == request.auth.uid;
-      allow update: if request.auth != null
-                    && resource.data.userId == request.auth.uid
-                    && request.resource.data.status == 'cancelled';
-    }
-
-    // Notifications: owner read/write
-    match /notifications/{uid}/items/{docId} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
-    }
-
-    // Centers + blood supply: public read, no client writes
-    match /centers/{docId} {
-      allow read: if request.auth != null;
-    }
-    match /bloodSupply/{docId} {
-      allow read: if request.auth != null;
-    }
-  }
+```powershell
+if (!(Test-Path lib/firebase_options.dart)) {
+  Copy-Item lib/firebase_options.example.dart lib/firebase_options.dart
 }
+flutter pub get
+flutter run -d chrome --dart-define=DEMO_MODE=true
 ```
 
----
+Demo mode does not connect to Firebase. It uses an example donor, centers, supply, and notifications. Bookings and cancellations work in memory and reset when the app restarts. Feedback is explicitly not sent, and device reminders are unavailable in demo mode.
 
-## Notes
+To preview the administrator interface separately:
 
-- **Firebase is enabled by default** — The app connects to Firebase and persists all data to Firestore unless you explicitly run with `--dart-define=DEMO_MODE=true`
-- All blood supply and donation center data is seeded to Firestore on first run and is **editable via the Firebase Console** — changes appear in the app in real time
-- Map tiles load from OpenStreetMap; an internet connection is required
-- The app is locked to portrait orientation
-- Windows desktop is supported (Firebase for Flutter supports Windows via the C++ SDK)
-- **Admin access:** Long-press the LifeLink logo 3 times on the home screen to open the admin panel (email must match `admin@lifelink.app` or demo user)
+```powershell
+flutter run -d chrome --dart-define=DEMO_MODE=true --dart-define=DEMO_ADMIN=true
+```
+
+`DEMO_ADMIN` has no effect on production Firebase authorization.
+
+To build the Android donor demo with your Android SDK configured:
+
+```powershell
+flutter build apk --debug --dart-define=DEMO_MODE=true
+```
+
+The APK is written to `build/app/outputs/flutter-apk/app-debug.apk`. Android builds use a 2 GB Gradle heap and two workers to fit development machines with 8 GB of RAM. This is a debug demo build; operating-system notification delivery still needs a real device check.
+
+## Test real sign-in locally without a cloud account
+
+The local Auth and Firestore emulators exercise the persisted workflow without changing your Firebase project. After installing the test dependencies with `npm.cmd ci` in `tools/firestore-tests`, start them from the repository root:
+
+```powershell
+node tools/firestore-tests/node_modules/firebase-tools/lib/bin/firebase.js emulators:start --project demo-lifelink --only auth,firestore
+```
+
+In another terminal, create the local administrator and run the app:
+
+```powershell
+node tools/firestore-tests/seed-emulator.mjs
+flutter run -d chrome --dart-define=USE_FIREBASE_EMULATORS=true
+```
+
+Sign in with `local-admin@example.com` / `LocalDemo123!`, publish the example schedule, then sign out and register a donor. These credentials work only in the local emulator. For the Android emulator the app uses `10.0.2.2`; physical devices need a reachable development host passed through `--dart-define=FIREBASE_EMULATOR_HOST=YOUR_DEV_HOST`. Keep local emulators on a trusted development network.
+
+## Configure Firebase
+
+1. Install the project-local Firebase tools with `npm.cmd ci` in `tools/firestore-tests`, then sign in from the repository root:
+
+```powershell
+node tools/firestore-tests/node_modules/firebase-tools/lib/bin/firebase.js login
+```
+
+Use the FlutterFire CLI (`flutterfire configure`) when configuring a new Firebase project. It replaces the example configuration with your own project settings. The project-local Firebase command avoids depending on a global Windows Firebase launcher.
+2. Enable Email/Password in Firebase Authentication and create a Firestore database with restricted access.
+3. For an existing database, complete the booking audit and reconciliation described below before deploying: these rules intentionally block new bookings from unmigrated profiles. Review `firestore.rules`, then deploy the checked-in rules and indexes to your selected project:
+
+```powershell
+node tools/firestore-tests/node_modules/firebase-tools/lib/bin/firebase.js deploy --only firestore --project YOUR_PROJECT_ID
+```
+
+4. Create an administrator account. In a trusted environment with Application Default Credentials for your project, preview and grant the role using the checked-in helper:
+
+```powershell
+node tools/firestore-tests/admin.mjs grant-admin --project YOUR_PROJECT_ID --email YOUR_EXISTING_LOGIN_EMAIL
+node tools/firestore-tests/admin.mjs grant-admin --project YOUR_PROJECT_ID --email YOUR_EXISTING_LOGIN_EMAIL --apply
+```
+
+The first command only previews the exact account; the second preserves its other claims and adds `admin: true`. The helper never creates a production account. Firebase CLI sign-in and Admin SDK Application Default Credentials are separate credentials. Do not put a service-account key in this repository or share it in chat. Sign out of the app and back in after changing the claim.
+5. Sign in as the administrator. Use **Publish example data and six-day schedule** in the app bar to create example centers, inventory, and dated slots. Existing slots and reservations are preserved. Reopen tabs to refresh after setup.
+6. Run `flutter run` and register a donor to exercise the real Firestore flow.
+
+Example data is only a demonstration schedule. Publish actual center-approved schedules and data through a trusted administrative process for any real integration. Administrators can manage slot documents in the Firebase console; donor clients cannot publish schedules or inventory.
+
+See Firebase's [custom claims guide](https://firebase.google.com/docs/auth/admin/custom-claims) for assigning administrator roles.
+
+### Security and existing data
+
+- An email address alone never grants administrator access.
+- Donors can create only a profile with zero donation progress. They cannot edit donation totals, badges, or history.
+- Donor cancellations can change only status and cancellation time and must release the reserved slot.
+- Screening, slot ownership, center details, timestamps, eligibility timestamps when present, and booking locks are validated by Firestore rules.
+- Feedback submissions are write-only for donors and readable by administrators in Firestore.
+- Legacy appointments without a slot reference can still be cancelled or completed. Existing accounts are blocked from making new reservations until reconciled. New registrations receive booking schema version 1 automatically.
+- Audit old accounts with `node tools/firestore-tests/admin.mjs audit --project YOUR_PROJECT_ID`. Preview reconciliation with `migrate-bookings` using the same project flag; add `--apply` only after reviewing the report. The tool preserves a single upcoming appointment, establishes its donor lock, and clears stale locks for donors with no upcoming appointment. It reports duplicate bookings or inconsistent slot reservations and keeps those accounts blocked until an administrator resolves them. It never automatically cancels appointments, reassigns slots, or changes donation totals.
+- The checked-in rules are the source of truth. Editing them locally does not change deployed Firebase permissions.
+
+## Architecture
+
+```text
+lib/
+  main.dart                 Firebase initialization and auth/role routing
+  shell.dart                Navigation and alert overlay
+  core/                     Themes, transitions, theme extensions
+  models/                   Typed donor, booking, center and notification models
+  providers/                Auth/session and application state
+  services/                 Firestore transactions, auth, optional reminders
+  screens/                  Donor flows, support, maps and admin dashboard
+  widgets/                  Reusable UI
+```
+
+| Technology | Purpose |
+| --- | --- |
+| Flutter / Dart | Cross-platform UI |
+| Provider | State management |
+| Firebase Auth | Authentication and trusted admin claim |
+| Cloud Firestore | Persistent data and real-time streams |
+| flutter_map / latlong2 | OpenStreetMap display |
+| flutter_local_notifications / timezone | Optional mobile reminders |
+| package_info_plus | Version and build metadata |
+| Google Fonts | Typography |
+
+Dependency constraints live in `pubspec.yaml`; reproducible versions live in `pubspec.lock`.
+
+### Firestore collections
+
+| Path | Purpose |
+| --- | --- |
+| `users/{uid}` | Profile, preferences, booking migration version, admin-managed progress and eligibility |
+| `users/{uid}/donationHistory/{appointmentId}` | One record per completed donation |
+| `users/{uid}/bookingState/current` | One active booking lock per donor |
+| `appointments/{id}` | Owner, center, UTC appointment timestamp, screening answers and status |
+| `slots/{id}` | Published center/date/time availability and opaque reservation id |
+| `centers/{id}` | Admin-managed center metadata |
+| `bloodSupply/{type}` | Admin-managed example inventory |
+| `notifications/{uid}/items/{id}` | In-app notifications |
+| `feedback/{id}` | Submitted feedback; administrators read it in Firestore |
+
+All center schedules use **Asia/Manila (UTC+8)**, independently of the device time zone. Appointment timestamps include the year; formatted labels are for display only. Each published slot currently accommodates one donor.
+
+## Validation
+
+```powershell
+flutter analyze
+flutter test --concurrency=1
+```
+
+Tests cover reservation conflicts, donor locks, cancellation, repeat completion, screening, eligibility, feedback persistence, date boundaries, stable reminder identifiers, demo booking behavior, and startup without Firebase.
+
+Security rules and actual donor/admin sign-in workflows are tested against the local Auth and Firestore emulators rather than the production project. Node 22 and Java 17 are required by the pinned test tooling:
+
+```powershell
+Set-Location tools/firestore-tests
+npm.cmd ci
+npm.cmd test
+```
+
+Narrow-screen widget tests also cover donor, booking, support and admin screens in both themes at enlarged text size. Notification tests verify Android method calls and sign-out cleanup; they do not prove operating-system delivery.
+
+The emulator suite uses only `demo-lifelink`. It checks unauthorized writes, admin claims, atomic bookings, ownership, cancellation, feedback privacy, competing transactions, legacy migration plans, and the full authenticated donor/admin lifecycle.
+
+## Known limitations
+
+- Center distances are stored reference distances, not GPS-derived distances from the current user. The map filter labels this explicitly.
+- Inventory percentages, community rankings, and impact counts are example/prototype data, not measured clinical outcomes.
+- The screening questionnaire and eligibility interval are prototype rules; final donor screening belongs to donation center staff.
+- Reminders require a real Android/iOS device, OS permission, and a booking more than 24 hours ahead. Delivery depends on OS notification and battery settings. Web and desktop do not schedule reminders in this implementation.
+- Firebase appointment changes on another device update reminders when this app reconnects; this is not a server push notification service.
+- The donor QR is a display feature; there is no integrated center check-in backend.
+- Android release builds still require your own signing configuration before distribution.
+
+## Portfolio presentation
+
+Suggested description:
+
+> LifeLink is a Flutter and Firebase blood donation companion prototype. I built donor booking, real-time dashboards, maps, donation history, and an administrator interface using Provider and Cloud Firestore. The booking workflow uses transactions and security rules to protect reservations and donor records.
+
+Before publishing the case study, capture light/dark screenshots of the dashboard, map, booking flow, profile, and admin panel; record a short booking-to-cancellation demonstration; and explain your role, architecture decisions, tradeoffs, and remaining limitations. Do not describe example inventory or estimated impact as real operational outcomes.

@@ -15,20 +15,32 @@ class SlotPickerStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final selectedCenter = context.select((AppProvider p) => p.selectedCenter);
     final centers = context.select((AppProvider p) => p.centers);
-    final selectedDateIndex = context.select((AppProvider p) => p.selectedDateIndex);
+    final selectedDateIndex = context.select(
+      (AppProvider p) => p.selectedDateIndex,
+    );
     final selectedSlot = context.select((AppProvider p) => p.selectedSlot);
     final provider = context.read<AppProvider>();
+    final slots = context.select((AppProvider p) => p.slotsForSelectedDate);
+    final slotsLoading = context.select((AppProvider p) => p.slotsLoading);
+    final slotsError = context.select((AppProvider p) => p.slotsError);
+    final centersLoading = context.select((AppProvider p) => p.centersLoading);
+    final centersError = context.select((AppProvider p) => p.centersError);
+    final dataReady = context.select((AppProvider p) => p.bookingDataReady);
+    final nextAppointment = context.select(
+      (AppProvider p) => p.nextAppointment,
+    );
+    final dateLabels = context.select((AppProvider p) => p.bookingDateLabels);
 
     // Ensure a center is always selected in the provider — sync the fallback
     // on the next frame so we don't call setState during build.
     if (selectedCenter == null && centers.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        provider.selectCenter(centers.first);
+        if (context.mounted) provider.selectCenter(centers.first);
       });
     }
 
-    final center = selectedCenter ??
-        (centers.isNotEmpty ? centers.first : null);
+    final center =
+        selectedCenter ?? (centers.isNotEmpty ? centers.first : null);
 
     return Scaffold(
       appBar: AppBar(
@@ -60,6 +72,16 @@ class SlotPickerStep extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const BookingProgress(step: 0),
+                            if (nextAppointment != null) ...[
+                              const SizedBox(height: 12),
+                              const Text(
+                                'You already have an upcoming appointment. Cancel it before booking another.',
+                              ),
+                              TextButton(
+                                onPressed: () => provider.setIndex(4),
+                                child: const Text('View appointments'),
+                              ),
+                            ],
                             const SizedBox(height: 20),
 
                             // Center selector
@@ -77,27 +99,28 @@ class SlotPickerStep extends StatelessWidget {
                                 selected: center,
                                 onTap: centers.length > 1
                                     ? () => _showCenterPicker(
-                                          context,
-                                          centers,
-                                          provider.selectCenter,
-                                        )
+                                        context,
+                                        centers,
+                                        provider.selectCenter,
+                                      )
                                     : null,
                               )
                             else
-                              Container(
-                                padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  color: context.colorSurface,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: context.colorBorder),
-                                ),
-                                child: Text(
-                                  'Loading centers…',
-                                  style: GoogleFonts.dmSans(
-                                    fontSize: 13,
-                                    color: context.colorTextMuted,
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    centersLoading
+                                        ? 'Loading centers...'
+                                        : centersError ??
+                                              'No donation centers are available yet.',
                                   ),
-                                ),
+                                  if (!centersLoading)
+                                    TextButton(
+                                      onPressed: provider.retrySession,
+                                      child: const Text('Retry centers'),
+                                    ),
+                                ],
                               ),
                             const SizedBox(height: 20),
 
@@ -112,6 +135,7 @@ class SlotPickerStep extends StatelessWidget {
                             ),
                             const SizedBox(height: 8),
                             DatePickerWidget(
+                              dates: dateLabels,
                               selectedIndex: selectedDateIndex,
                               onSelect: provider.selectDate,
                             ),
@@ -127,16 +151,45 @@ class SlotPickerStep extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 8),
-                            _SlotGrid(
-                              selected: selectedSlot,
-                              onSelect: provider.selectSlot,
-                            ),
+                            if (slotsLoading)
+                              const Center(child: CircularProgressIndicator())
+                            else if (slotsError != null)
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(slotsError),
+                                  TextButton(
+                                    onPressed: provider.retrySlots,
+                                    child: const Text('Retry times'),
+                                  ),
+                                ],
+                              )
+                            else if (slots.isEmpty)
+                              const Text(
+                                'No times have been published for this date. Try another date or center.',
+                              )
+                            else if (center?.slotStatus == SlotStatus.full)
+                              const Text(
+                                'This center is not accepting bookings.',
+                              )
+                            else
+                              _SlotGrid(
+                                slots: slots,
+                                selected: selectedSlot,
+                                onSelect: provider.selectSlot,
+                              ),
                           ],
                         ),
                       ),
                     ),
                     _BottomBar(
-                      enabled: selectedSlot != null,
+                      enabled:
+                          dataReady &&
+                          nextAppointment == null &&
+                          selectedSlot != null &&
+                          !slotsLoading &&
+                          slotsError == null &&
+                          center?.slotStatus != SlotStatus.full,
                       onNext: provider.advanceBooking,
                     ),
                   ],
@@ -280,7 +333,9 @@ class _CenterSelector extends StatelessWidget {
             ),
             Icon(
               Icons.chevron_right_rounded,
-              color: onTap != null ? context.colorTextMuted : context.colorBorder,
+              color: onTap != null
+                  ? context.colorTextMuted
+                  : context.colorBorder,
               size: 20,
             ),
           ],
@@ -291,11 +346,13 @@ class _CenterSelector extends StatelessWidget {
 }
 
 class DatePickerWidget extends StatelessWidget {
+  final List<String> dates;
   final int selectedIndex;
   final void Function(int) onSelect;
 
   const DatePickerWidget({
     super.key,
+    required this.dates,
     required this.selectedIndex,
     required this.onSelect,
   });
@@ -306,11 +363,11 @@ class DatePickerWidget extends StatelessWidget {
       height: 68,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: bookingDates.length,
+        itemCount: dates.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, i) {
           final selected = i == selectedIndex;
-          final parts = bookingDates[i].split(', ');
+          final parts = dates[i].split(', ');
           return GestureDetector(
             onTap: () => onSelect(i),
             child: AnimatedContainer(
@@ -354,10 +411,15 @@ class DatePickerWidget extends StatelessWidget {
 }
 
 class _SlotGrid extends StatelessWidget {
+  final List<TimeSlot> slots;
   final TimeSlot? selected;
   final void Function(TimeSlot) onSelect;
 
-  const _SlotGrid({required this.selected, required this.onSelect});
+  const _SlotGrid({
+    required this.slots,
+    required this.selected,
+    required this.onSelect,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -370,13 +432,15 @@ class _SlotGrid extends StatelessWidget {
         return Wrap(
           spacing: 10,
           runSpacing: 10,
-          children: availableSlots.map((slot) {
+          children: slots.map((slot) {
             final isSelected = selected?.id == slot.id;
             final isDisabled = !slot.available;
 
             Color bg, fg, border;
             if (isDisabled) {
-              bg = context.isDark ? AppColors.surfaceDark : const Color(0xFFF0EDE8);
+              bg = context.isDark
+                  ? AppColors.surfaceDark
+                  : const Color(0xFFF0EDE8);
               fg = context.colorTextMuted;
               border = context.colorBorder;
             } else if (isSelected) {

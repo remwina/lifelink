@@ -23,7 +23,7 @@ class MapScreen extends StatefulWidget {
 class _MapScreenState extends State<MapScreen> {
   DonationCenter? _selected;
   String _filter = 'All';
-  final _filters = ['All', 'Slots open', 'Nearby'];
+  final _filters = ['All', 'Slots open', '3 km reference'];
   final _searchController = TextEditingController();
   final _mapController = MapController();
   String _query = '';
@@ -54,10 +54,8 @@ class _MapScreenState extends State<MapScreen> {
 
     if (_filter == 'Slots open') {
       result = result.where((c) => c.slotStatus == SlotStatus.open).toList();
-    } else if (_filter == 'Nearby') {
-      result = result
-          .where((c) => c.distanceKm <= 3.0)
-          .toList()
+    } else if (_filter == '3 km reference') {
+      result = result.where((c) => c.distanceKm <= 3.0).toList()
         ..sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
     }
     return result;
@@ -121,8 +119,7 @@ class _MapScreenState extends State<MapScreen> {
                             child: AnimatedOpacity(
                               duration: const Duration(milliseconds: 200),
                               opacity: dimmed ? 0.3 : 1.0,
-                              child: _MapPin(
-                                  center: c, isSelected: isSelected),
+                              child: _MapPin(center: c, isSelected: isSelected),
                             ),
                           ),
                         );
@@ -135,18 +132,24 @@ class _MapScreenState extends State<MapScreen> {
                       child: Container(
                         margin: const EdgeInsets.only(bottom: 4, right: 4),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 5, vertical: 2),
+                          horizontal: 5,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.75),
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.surface.withValues(alpha: 0.75),
                           borderRadius: BorderRadius.circular(4),
                         ),
-                         child: Text(
-                           '© OpenStreetMap contributors',
-                           style: GoogleFonts.dmSans(
-                             fontSize: 8,
-                             color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                           ),
-                         ),
+                        child: Text(
+                          '© OpenStreetMap contributors',
+                          style: GoogleFonts.dmSans(
+                            fontSize: 8,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurface.withValues(alpha: 0.7),
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -224,12 +227,15 @@ class _MapPin extends StatelessWidget {
                 ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
                 : const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: isSelected ? AppColors.primary : Theme.of(context).colorScheme.surface,
+              color: isSelected
+                  ? AppColors.primary
+                  : Theme.of(context).colorScheme.surface,
               borderRadius: BorderRadius.circular(isSelected ? 20 : 10),
               boxShadow: [
                 BoxShadow(
-                  color: Theme.of(context).shadowColor
-                      .withValues(alpha: isSelected ? 0.28 : 0.18),
+                  color: Theme.of(
+                    context,
+                  ).shadowColor.withValues(alpha: isSelected ? 0.28 : 0.18),
                   blurRadius: isSelected ? 10 : 6,
                   offset: const Offset(0, 2),
                 ),
@@ -239,8 +245,11 @@ class _MapPin extends StatelessWidget {
                 ? Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.local_hospital_rounded,
-                          color: Colors.white, size: 12),
+                      const Icon(
+                        Icons.local_hospital_rounded,
+                        color: Colors.white,
+                        size: 12,
+                      ),
                       const SizedBox(width: 5),
                       Flexible(
                         child: Text(
@@ -258,20 +267,25 @@ class _MapPin extends StatelessWidget {
                 : Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      const Icon(Icons.local_hospital_rounded,
-                          color: AppColors.primary, size: 16),
+                      const Icon(
+                        Icons.local_hospital_rounded,
+                        color: AppColors.primary,
+                        size: 16,
+                      ),
                       Positioned(
                         right: -4,
                         top: -4,
                         child: Container(
                           width: 8,
                           height: 8,
-                              decoration: BoxDecoration(
-                             color: _statusColor(context),
-                             shape: BoxShape.circle,
-                             border: Border.all(
-                                 color: Theme.of(context).colorScheme.surface, width: 1.5),
-                           ),
+                          decoration: BoxDecoration(
+                            color: _statusColor(context),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Theme.of(context).colorScheme.surface,
+                              width: 1.5,
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -281,7 +295,10 @@ class _MapPin extends StatelessWidget {
           CustomPaint(
             size: const Size(10, 6),
             painter: _TailPainter(
-                color: isSelected ? AppColors.primary : Theme.of(context).colorScheme.surface),
+              color: isSelected
+                  ? AppColors.primary
+                  : Theme.of(context).colorScheme.surface,
+            ),
           ),
         ],
       ),
@@ -334,34 +351,41 @@ class _SearchBar extends StatelessWidget {
           fontSize: 13,
           color: Theme.of(context).colorScheme.onSurface,
         ),
-         decoration: InputDecoration(
+        decoration: InputDecoration(
           hintText: 'Search donation centers…',
           hintStyle: GoogleFonts.dmSans(
-              fontSize: 13,
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? AppColors.textMutedDark
-                  : AppColors.textMuted),
-          prefixIcon: Icon(Icons.search_rounded,
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? AppColors.textMutedDark
-                  : AppColors.textMuted,
-              size: 20),
+            fontSize: 13,
+            color: Theme.of(context).brightness == Brightness.dark
+                ? AppColors.textMutedDark
+                : AppColors.textMuted,
+          ),
+          prefixIcon: Icon(
+            Icons.search_rounded,
+            color: Theme.of(context).brightness == Brightness.dark
+                ? AppColors.textMutedDark
+                : AppColors.textMuted,
+            size: 20,
+          ),
           suffixIcon: ValueListenableBuilder<TextEditingValue>(
             valueListenable: controller,
             builder: (_, v, _) => v.text.isEmpty
                 ? const SizedBox.shrink()
                 : IconButton(
-                    icon: Icon(Icons.close_rounded,
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? AppColors.textMutedDark
-                            : AppColors.textMuted,
-                        size: 18),
+                    icon: Icon(
+                      Icons.close_rounded,
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? AppColors.textMutedDark
+                          : AppColors.textMuted,
+                      size: 18,
+                    ),
                     onPressed: controller.clear,
                   ),
           ),
           border: InputBorder.none,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 12,
+          ),
         ),
       ),
     );
@@ -374,50 +398,57 @@ class _FilterRow extends StatelessWidget {
   final String selected;
   final void Function(String) onSelect;
 
-  const _FilterRow(
-      {required this.filters,
-      required this.selected,
-      required this.onSelect});
+  const _FilterRow({
+    required this.filters,
+    required this.selected,
+    required this.onSelect,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: filters
-          .map((f) => Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: GestureDetector(
-                  onTap: () => onSelect(f),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: f == selected
-                          ? AppColors.primary
-                          : Theme.of(context).colorScheme.surface,
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Theme.of(context).shadowColor.withValues(alpha: 0.07),
-                          blurRadius: 6,
-                        ),
-                      ],
-                    ),
-                    child: Text(
-                      f,
-                      style: GoogleFonts.dmSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: f == selected
-                            ? Colors.white
-                            : Theme.of(context).brightness == Brightness.dark
-                                ? AppColors.textSecondaryDark
-                                : AppColors.textSecondary,
+          .map(
+            (f) => Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: GestureDetector(
+                onTap: () => onSelect(f),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: f == selected
+                        ? AppColors.primary
+                        : Theme.of(context).colorScheme.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Theme.of(
+                          context,
+                        ).shadowColor.withValues(alpha: 0.07),
+                        blurRadius: 6,
                       ),
+                    ],
+                  ),
+                  child: Text(
+                    f,
+                    style: GoogleFonts.dmSans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: f == selected
+                          ? Colors.white
+                          : Theme.of(context).brightness == Brightness.dark
+                          ? AppColors.textSecondaryDark
+                          : AppColors.textSecondary,
                     ),
                   ),
                 ),
-              ))
+              ),
+            ),
+          )
           .toList(),
     );
   }
@@ -443,9 +474,15 @@ class _BottomCenterList extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surfaceColor = isDark ? AppColors.surfaceDark : AppColors.surface;
-    final surfaceAltColor = isDark ? AppColors.surfaceAltDark : AppColors.surfaceAlt;
-    final textColor = isDark ? AppColors.textPrimaryDark : AppColors.textPrimary;
-    final secondaryTextColor = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
+    final surfaceAltColor = isDark
+        ? AppColors.surfaceAltDark
+        : AppColors.surfaceAlt;
+    final textColor = isDark
+        ? AppColors.textPrimaryDark
+        : AppColors.textPrimary;
+    final secondaryTextColor = isDark
+        ? AppColors.textSecondaryDark
+        : AppColors.textSecondary;
     final borderColor = isDark ? AppColors.borderDark : AppColors.border;
     final bottomInset = MediaQuery.of(context).padding.bottom;
     return Container(
@@ -499,13 +536,22 @@ class _BottomCenterList extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.search_off_rounded,
-                            color: isDark ? AppColors.textMutedDark : AppColors.textMuted, size: 36),
+                        Icon(
+                          Icons.search_off_rounded,
+                          color: isDark
+                              ? AppColors.textMutedDark
+                              : AppColors.textMuted,
+                          size: 36,
+                        ),
                         const SizedBox(height: 8),
                         Text(
                           'Try a different filter or search',
                           style: GoogleFonts.dmSans(
-                              fontSize: 13, color: isDark ? AppColors.textMutedDark : AppColors.textMuted),
+                            fontSize: 13,
+                            color: isDark
+                                ? AppColors.textMutedDark
+                                : AppColors.textMuted,
+                          ),
                         ),
                       ],
                     ),
@@ -525,9 +571,11 @@ class _BottomCenterList extends StatelessWidget {
                           width: 200,
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                             color: isSelected
-                                 ? (isDark ? AppColors.primaryLightDark : AppColors.primaryLight)
-                                 : surfaceAltColor,
+                            color: isSelected
+                                ? (isDark
+                                      ? AppColors.primaryLightDark
+                                      : AppColors.primaryLight)
+                                : surfaceAltColor,
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
                               color: isSelected
@@ -546,7 +594,9 @@ class _BottomCenterList extends StatelessWidget {
                                     decoration: BoxDecoration(
                                       color: isSelected
                                           ? AppColors.primary
-                                          : (isDark ? AppColors.surfaceDark : AppColors.primaryLight),
+                                          : (isDark
+                                                ? AppColors.surfaceDark
+                                                : AppColors.primaryLight),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Icon(
@@ -592,11 +642,17 @@ class _BottomCenterList extends StatelessWidget {
                               const Spacer(),
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 3),
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
                                 decoration: BoxDecoration(
                                   color: c.slotStatus == SlotStatus.open
-                                      ? (isDark ? AppColors.successDark : AppColors.successLight)
-                                      : (isDark ? AppColors.warningLightDark : AppColors.warningLight),
+                                      ? (isDark
+                                            ? AppColors.successDark
+                                            : AppColors.successLight)
+                                      : (isDark
+                                            ? AppColors.warningLightDark
+                                            : AppColors.warningLight),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
@@ -620,13 +676,15 @@ class _BottomCenterList extends StatelessWidget {
                                     foregroundColor: Colors.white,
                                     elevation: 0,
                                     padding: const EdgeInsets.symmetric(
-                                        vertical: 8),
+                                      vertical: 8,
+                                    ),
                                     shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(8)),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
                                     textStyle: GoogleFonts.dmSans(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700),
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                   child: const Text('Book'),
                                 ),

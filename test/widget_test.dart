@@ -15,6 +15,6 @@ void main() {
       const LifeLinkApp(firebaseReady: false, demoMode: false),
     );
 
-    expect(find.text('Firebase not configured'), findsOneWidget);
+    expect(find.text('Firebase initialization failed'), findsOneWidget);
   });
 }

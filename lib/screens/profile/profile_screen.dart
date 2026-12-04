@@ -1,3 +1,4 @@
+import '../../services/reminder_service.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
@@ -79,7 +80,8 @@ class _ProfileHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SliverAppBar(
-      expandedHeight: 300,
+      expandedHeight:
+          300 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0),
       pinned: true,
       automaticallyImplyLeading: false,
       actions: [
@@ -162,18 +164,12 @@ class _ProfileHeader extends StatelessWidget {
                 icon: Icon(Icons.calendar_month_rounded, size: 20),
                 text: 'Appointments',
               ),
-              Tab(
-                icon: Icon(Icons.history_rounded, size: 20),
-                text: 'History',
-              ),
+              Tab(icon: Icon(Icons.history_rounded, size: 20), text: 'History'),
               Tab(
                 icon: Icon(Icons.emoji_events_rounded, size: 20),
                 text: 'Challenges',
               ),
-              Tab(
-                icon: Icon(Icons.star_rounded, size: 20),
-                text: 'Badges',
-              ),
+              Tab(icon: Icon(Icons.star_rounded, size: 20), text: 'Badges'),
               Tab(
                 icon: Icon(Icons.groups_rounded, size: 20),
                 text: 'Community',
@@ -395,7 +391,7 @@ class _ProfileInfo extends StatelessWidget {
             children: [
               _ProfileStat(value: '${user.donationsTotal}', label: 'Donations'),
               _ProfileDivider(),
-              _ProfileStat(value: '${user.livesHelped}', label: 'Lives helped'),
+              _ProfileStat(value: '${user.livesHelped}', label: 'Est. impact'),
               _ProfileDivider(),
               _ProfileStat(value: '${user.bloodGivenL}L', label: 'Blood given'),
             ],
@@ -409,12 +405,16 @@ class _ProfileInfo extends StatelessWidget {
               color: context.colorPrimaryLight,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.15)),
+                color: AppColors.primary.withValues(alpha: 0.15),
+              ),
             ),
             child: Row(
               children: [
-                const Icon(Icons.event_available_rounded,
-                    color: AppColors.primary, size: 18),
+                const Icon(
+                  Icons.event_available_rounded,
+                  color: AppColors.primary,
+                  size: 18,
+                ),
                 const SizedBox(width: 8),
                 Text(
                   'Next eligible: ${user.nextEligibleDate}',
@@ -497,8 +497,11 @@ class _AppointmentsTab extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.calendar_month_rounded,
-                  color: context.colorTextMuted, size: 48),
+              Icon(
+                Icons.calendar_month_rounded,
+                color: context.colorTextMuted,
+                size: 48,
+              ),
               const SizedBox(height: 12),
               Text(
                 'No appointments yet',
@@ -656,8 +659,11 @@ class _AppointmentCard extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Icon(Icons.calendar_today_rounded,
-                    size: 14, color: context.colorTextMuted),
+                Icon(
+                  Icons.calendar_today_rounded,
+                  size: 14,
+                  color: context.colorTextMuted,
+                ),
                 const SizedBox(width: 6),
                 Text(
                   appointment.date,
@@ -668,8 +674,11 @@ class _AppointmentCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 16),
-                Icon(Icons.access_time_rounded,
-                    size: 14, color: context.colorTextMuted),
+                Icon(
+                  Icons.access_time_rounded,
+                  size: 14,
+                  color: context.colorTextMuted,
+                ),
                 const SizedBox(width: 6),
                 Text(
                   appointment.time,
@@ -687,9 +696,7 @@ class _AppointmentCard extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
-                onPressed: isCancelling
-                    ? null
-                    : () => _confirmCancel(context),
+                onPressed: isCancelling ? null : () => _confirmCancel(context),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.danger,
                   side: const BorderSide(color: AppColors.danger),
@@ -794,8 +801,11 @@ class _HistoryTab extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.history_rounded,
-                  color: context.colorTextMuted, size: 48),
+              Icon(
+                Icons.history_rounded,
+                color: context.colorTextMuted,
+                size: 48,
+              ),
               const SizedBox(height: 12),
               Text(
                 'No donations yet',
@@ -1061,10 +1071,26 @@ class _BadgeTile extends StatelessWidget {
             colorFilter: badge.earned
                 ? const ColorFilter.mode(Colors.transparent, BlendMode.multiply)
                 : const ColorFilter.matrix([
-                    0.2126, 0.7152, 0.0722, 0, 0,
-                    0.2126, 0.7152, 0.0722, 0, 0,
-                    0.2126, 0.7152, 0.0722, 0, 0,
-                    0,      0,      0,      1, 0,
+                    0.2126,
+                    0.7152,
+                    0.0722,
+                    0,
+                    0,
+                    0.2126,
+                    0.7152,
+                    0.0722,
+                    0,
+                    0,
+                    0.2126,
+                    0.7152,
+                    0.0722,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
                   ]),
             child: Text(badge.emoji, style: const TextStyle(fontSize: 32)),
           ),
@@ -1157,7 +1183,7 @@ class _CommunityTab extends StatelessWidget {
         Row(
           children: [
             Text(
-              'Community heroes',
+              'Example community heroes',
               style: GoogleFonts.dmSans(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
@@ -1166,7 +1192,7 @@ class _CommunityTab extends StatelessWidget {
             ),
             const Spacer(),
             Text(
-              'This year',
+              'Demo rankings',
               style: GoogleFonts.dmSans(
                 fontSize: 11,
                 color: context.colorTextMuted,
@@ -1176,12 +1202,12 @@ class _CommunityTab extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         ...donors.asMap().entries.map(
-              (entry) => _DonorRankCard(
-                rank: entry.key + 1,
-                donor: entry.value,
-                isCurrentUser: entry.value.name == user.name,
-              ),
-            ),
+          (entry) => _DonorRankCard(
+            rank: entry.key + 1,
+            donor: entry.value,
+            isCurrentUser: entry.value.name == user.name,
+          ),
+        ),
         const SizedBox(height: 8),
         Text(
           'Demo rankings — connect your community to see real heroes here.',
@@ -1250,8 +1276,7 @@ class _DonorRankCard extends StatelessWidget {
             backgroundColor: isCurrentUser
                 ? (context.isDark ? AppColors.surfaceDark : Colors.white)
                 : context.colorSurfaceAlt,
-            child:
-                Text(donor.emoji, style: const TextStyle(fontSize: 18)),
+            child: Text(donor.emoji, style: const TextStyle(fontSize: 18)),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -1314,11 +1339,31 @@ class _SettingsTab extends StatelessWidget {
         _SettingTile(
           icon: Icons.notifications_rounded,
           iconColor: AppColors.warning,
-          title: 'Push notifications',
+          title: 'Appointment reminders',
+          subtitle: demoMode
+              ? 'Unavailable in demo'
+              : !ReminderService.supported
+              ? 'Android / iOS only'
+              : '24 hours before',
           trailing: Switch(
-            value: true,
+            value: context.select((AppProvider p) => p.remindersEnabled),
             activeThumbColor: AppColors.primary,
-            onChanged: (v) {},
+            onChanged: demoMode || !ReminderService.supported
+                ? null
+                : (enabled) async {
+                    final changed = await context
+                        .read<AppProvider>()
+                        .setRemindersEnabled(enabled);
+                    if (!changed && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Could not update reminders. Check notification permissions and try again.',
+                          ),
+                        ),
+                      );
+                    }
+                  },
           ),
         ),
         _SettingTile(
@@ -1334,14 +1379,14 @@ class _SettingsTab extends StatelessWidget {
           ),
         ),
         const _SectionDivider(title: 'Support'),
-         _SettingTile(
+        _SettingTile(
           icon: Icons.help_rounded,
           iconColor: AppColors.primary,
           title: 'Help & FAQ',
           onTap: () {
-            Navigator.of(context).push(
-              SlideUpPageRoute(page: const HelpScreen()),
-            );
+            Navigator.of(
+              context,
+            ).push(SlideUpPageRoute(page: const HelpScreen()));
           },
         ),
         _SettingTile(
@@ -1349,9 +1394,9 @@ class _SettingsTab extends StatelessWidget {
           iconColor: AppColors.accent,
           title: 'Send feedback',
           onTap: () {
-            Navigator.of(context).push(
-              SlideUpPageRoute(page: const FeedbackScreen()),
-            );
+            Navigator.of(
+              context,
+            ).push(SlideUpPageRoute(page: const FeedbackScreen()));
           },
         ),
         _SettingTile(
@@ -1359,19 +1404,13 @@ class _SettingsTab extends StatelessWidget {
           iconColor: context.colorTextSecondary,
           title: 'About LifeLink',
           onTap: () {
-            Navigator.of(context).push(
-              SlideUpPageRoute(page: const AboutScreen()),
-            );
+            Navigator.of(
+              context,
+            ).push(SlideUpPageRoute(page: const AboutScreen()));
           },
         ),
         if (!demoMode) ...[
           const _SectionDivider(title: 'Account'),
-          _SettingTile(
-            icon: Icons.edit_rounded,
-            iconColor: AppColors.primary,
-            title: 'Edit profile',
-            onTap: () {},
-          ),
           _SettingTile(
             icon: Icons.logout_rounded,
             iconColor: AppColors.danger,
@@ -1384,8 +1423,10 @@ class _SettingsTab extends StatelessWidget {
                     'Sign out',
                     style: GoogleFonts.dmSans(fontWeight: FontWeight.w700),
                   ),
-                  content: Text('Are you sure you want to sign out?',
-                      style: GoogleFonts.dmSans()),
+                  content: Text(
+                    'Are you sure you want to sign out?',
+                    style: GoogleFonts.dmSans(),
+                  ),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.of(ctx).pop(false),
@@ -1438,6 +1479,7 @@ class _SettingTile extends StatelessWidget {
   final Color iconColor;
   final String title;
   final String? value;
+  final String? subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
 
@@ -1446,6 +1488,7 @@ class _SettingTile extends StatelessWidget {
     required this.iconColor,
     required this.title,
     this.value,
+    this.subtitle,
     this.trailing,
     this.onTap,
   });
@@ -1475,13 +1518,26 @@ class _SettingTile extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                title,
-                style: GoogleFonts.dmSans(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: context.colorTextPrimary,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: GoogleFonts.dmSans(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: context.colorTextPrimary,
+                    ),
+                  ),
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      style: GoogleFonts.dmSans(
+                        fontSize: 11,
+                        color: context.colorTextMuted,
+                      ),
+                    ),
+                ],
               ),
             ),
             if (value != null)
@@ -1492,15 +1548,15 @@ class _SettingTile extends StatelessWidget {
                   color: context.colorTextSecondary,
                 ),
               ),
-            if (trailing != null) ...[
-              const SizedBox(width: 8),
-              trailing!,
-            ],
+            if (trailing != null) ...[const SizedBox(width: 8), trailing!],
             if (onTap != null && trailing == null && value == null)
               SizedBox(
                 width: 34,
-                child: Icon(Icons.chevron_right_rounded,
-                    color: context.colorTextMuted, size: 16),
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  color: context.colorTextMuted,
+                  size: 16,
+                ),
               ),
           ],
         ),
